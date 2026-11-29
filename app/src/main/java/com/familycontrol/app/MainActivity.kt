@@ -723,11 +723,26 @@ class MainActivity : Activity() {
         val enabled = Switch(this).apply { text="Школьное расписание"; setTextColor(white); isChecked=aiPrefs.getBoolean("school_enabled",false) }
         content.addView(enabled)
         enabled.setOnCheckedChangeListener { _, checked -> aiPrefs.edit().putBoolean("school_enabled",checked).apply(); reconcileManagedLimits() }
+        val manual = Switch(this).apply { text="Включить вручную"; setTextColor(white); isChecked=aiPrefs.getBoolean("school_manual",false) }
+        content.addView(manual)
+        manual.setOnCheckedChangeListener { _,checked -> aiPrefs.edit().putBoolean("school_manual",checked).remove("school_pause_until").apply(); reconcileManagedLimits() }
+        addCard(content,"Пауза школьного режима","На 30 минут","◷") {
+            aiPrefs.edit().putLong("school_pause_until",System.currentTimeMillis()+1800000L).apply()
+            reconcileManagedLimits()
+            showSchoolMode()
+        }
+        addCard(content,"Школьная статистика","Оценка за сегодня по текущему расписанию","◷") {
+            val result=if(hasUsageAccess()) runCatching { getTodayUsage(true) }.getOrNull() else null
+            android.app.AlertDialog.Builder(this).setTitle("Школьная статистика")
+                .setMessage(result?.let { rows -> "Всего: "+formatUsage(rows.sumOf { it.totalTimeInForeground })+"\n"+rows.take(10).joinToString("\n") { getAppLabel(it.packageName)+": "+formatUsage(it.totalTimeInForeground) } } ?: "Нет доступа к статистике")
+                .setPositiveButton("Закрыть",null).show()
+        }
         weekdays.forEachIndexed { i, day ->
             val toggle = Switch(this).apply { text=day; setTextColor(white); isChecked=aiPrefs.getBoolean("school_day_"+i,i<5) }
             content.addView(toggle)
             toggle.setOnCheckedChangeListener { _, checked -> aiPrefs.edit().putBoolean("school_day_"+i,checked).apply(); reconcileManagedLimits() }
-            listOf(Triple("school_start_"+i,"Начало",480),Triple("school_end_"+i,"Окончание",900)).forEach { (key,label,default) ->
+            (listOf(Triple("school_start_"+i,"Начало",480),Triple("school_end_"+i,"Окончание",900)) +
+                (0..2).flatMap { j -> listOf(Triple("school_break_start_"+i+"_"+j,"Перемена "+(j+1)+" — начало",0),Triple("school_break_end_"+i+"_"+j,"Перемена "+(j+1)+" — конец",0)) }).forEach { (key,label,default) ->
                 val value=aiPrefs.getInt(key,default)
                 addCard(content,label,String.format(java.util.Locale.ROOT,"%02d:%02d",value/60,value%60),"◷") {
                     android.app.TimePickerDialog(this,{ _,h,m -> aiPrefs.edit().putInt(key,h*60+m).apply(); reconcileManagedLimits(); showSchoolMode() },value/60,value%60,true).show()
@@ -966,7 +981,7 @@ class MainActivity : Activity() {
 
     private data class DailyUsage(val packageName: String, val totalTimeInForeground: Long)
 
-    private fun getTodayUsage(): List<DailyUsage>? {
+    private fun getTodayUsage(schoolOnly: Boolean = false): List<DailyUsage>? {
         val manager = getSystemService(USAGE_STATS_SERVICE) as UsageStatsManager
         val now = System.currentTimeMillis()
         val midnight = Calendar.getInstance().apply {
@@ -984,7 +999,20 @@ class MainActivity : Activity() {
         val totals = mutableMapOf<String, Long>()
         fun close(pkg: String, end: Long) {
             val start = active.remove(pkg) ?: return
-            val duration = (minOf(end, now) - maxOf(start, midnight)).coerceAtLeast(0L)
+            val from = maxOf(start, midnight)
+            val until = minOf(end, now)
+            var duration = (until-from).coerceAtLeast(0L)
+            if(schoolOnly) {
+                duration=0L
+                var cursor=from
+                val cal=Calendar.getInstance()
+                while(cursor<until) {
+                    cal.timeInMillis=cursor
+                    val next=minOf(until,cursor+60000L-cursor%60000L)
+                    if(LimitRules.schoolActive(aiPrefs,cal)) duration+=next-cursor
+                    cursor=next
+                }
+            }
             totals[pkg] = (totals[pkg] ?: 0L) + duration
         }
         val event = UsageEvents.Event()
