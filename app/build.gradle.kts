@@ -24,3 +24,8 @@ android {
         jvmTarget = "17"
     }
 }
+
+
+dependencies {
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
+}
