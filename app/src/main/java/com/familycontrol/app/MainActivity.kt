@@ -13,68 +13,93 @@ class MainActivity : Activity() {
 
     private val bg = Color.rgb(12, 16, 32)
     private val card = Color.rgb(29, 37, 61)
+    private val cardLight = Color.rgb(39, 51, 79)
     private val white = Color.WHITE
     private val muted = Color.rgb(166, 180, 207)
     private val blue = Color.rgb(105, 145, 255)
-    private val purple = Color.rgb(150, 112, 255)
+    private val purple = Color.rgb(170, 135, 255)
+    private val green = Color.rgb(112, 220, 180)
+    private val orange = Color.rgb(255, 190, 125)
 
     private var currentTab = "Контроль"
+    private var currentFolder: String? = null
     private lateinit var root: LinearLayout
     private lateinit var content: LinearLayout
 
-    private val categories = listOf(
-        "Защита устройства" to listOf(
-            "Family System Guard", "Family App Scanner",
-            "Family Anti-Theft", "Family Device Health",
-            "Family Permission Center", "Family Privacy Guard",
-            "Family Identity Guard", "Family Tamper Detection",
-            "Family Update Guard", "Family Device Recovery",
-            "Family Battery Guard", "Family Storage Guard",
-            "Family Sensor Guard", "Family Bluetooth Guard",
-            "Family Backup & Recovery"
-        ),
-        "Интернет и приложения" to listOf(
-            "Family Content Shield", "Family App Lock",
-            "Family Anti-Scam", "Family Network Guard",
-            "Family Download Guard", "Family Firewall",
-            "Family Malware Shield", "Family Digital Footprint",
-            "Family Cyberbullying Shield", "Family Threat Intelligence"
-        ),
-        "Безопасность ребёнка" to listOf(
-            "Family GeoSafe", "Family SOS Center",
-            "Family Activity Monitor", "Family Risk Detector",
-            "Family Stranger Alert", "Family Camera Guard",
-            "Family Safe Journey", "Family Emergency Mode",
-            "Family Dress Guard"
-        ),
-        "Режимы и правила" to listOf(
-            "Family Sleep Guard", "Family School Mode",
-            "Family Smart Rules", "Family Behavior Analytics",
-            "Family Calendar", "Family Break Reminder",
-            "Family Routine", "Family Focus Guard",
-            "Family AI Strictness"
-        ),
-        "Family AI" to listOf(
-            "Family AI Guardian", "Family AI Coach",
-            "Family AI Reports", "Family AI Recommendations",
-            "Family AI Learning", "Family AI Authority"
-        ),
-        "Семья и управление" to listOf(
-            "Family Connect", "Family Multi-Device",
-            "Family Remote Management", "Family Admin Center",
-            "Family Sync Engine", "Family Notification Center",
-            "Family Audit Center", "Family Command Center"
-        ),
-        "Семейная экономика" to listOf(
-            "Family Coins", "Family Store", "Family Wallet",
-            "Family Rewards", "Family Rewards Engine",
-            "Family Purchase Approval", "Family Economy Control",
-            "Family Auction", "Family Subscription Manager"
-        ),
-        "Дополнительные модули" to listOf(
-            "Family Connect", "Family Threat Intelligence",
-            "Family Permission Center"
-        )
+    private data class Folder(
+        val name: String,
+        val icon: String,
+        val color: Int,
+        val modules: List<Pair<String, String>>
+    )
+
+    private val folders = listOf(
+        Folder("Безопасность", "🛡", blue, listOf(
+            "Family System Guard" to "🛡",
+            "Family Content Shield" to "🔒",
+            "Family Malware Shield" to "🦠",
+            "Family App Scanner" to "🔍",
+            "Family Anti-Scam" to "🚨",
+            "Family Threat Intelligence" to "🧠",
+            "Family Risk Detector" to "⚠",
+            "Family Stranger Alert" to "👤",
+            "Family Privacy Guard" to "🔐",
+            "Family Identity Guard" to "🪪"
+        )),
+        Folder("Геолокация и SOS", "📍", green, listOf(
+            "Family GeoSafe" to "📍",
+            "Family SOS Center" to "🆘",
+            "Family Safe Journey" to "🚗",
+            "Family Anti-Theft" to "🔐",
+            "Family Emergency Mode" to "🚨",
+            "Family Device Recovery" to "📱"
+        )),
+        Folder("Устройство", "📱", purple, listOf(
+            "Family App Lock" to "🔒",
+            "Family Activity Monitor" to "📊",
+            "Family Device Health" to "❤️",
+            "Family Permission Center" to "🔑",
+            "Family Remote Management" to "⚙",
+            "Family Multi-Device" to "📱",
+            "Family Backup & Recovery" to "💾",
+            "Family Update Guard" to "🔄",
+            "Family Tamper Detection" to "🚧",
+            "Family Battery Guard" to "🔋",
+            "Family Storage Guard" to "🗂"
+        )),
+        Folder("Интернет и общение", "🌐", Color.rgb(100, 210, 230), listOf(
+            "Family Network Guard" to "🌐",
+            "Family Firewall" to "🔥",
+            "Family Download Guard" to "⬇",
+            "Family Cyberbullying Shield" to "💬",
+            "Family Digital Footprint" to "👣",
+            "Family Connect" to "🔗",
+            "Family Bluetooth Guard" to "ᛒ"
+        )),
+        Folder("Режимы и расписание", "📅", orange, listOf(
+            "Family School Mode" to "🎓",
+            "Family Sleep Guard" to "🌙",
+            "Family Smart Rules" to "📋",
+            "Family Calendar" to "📅",
+            "Family Break Reminder" to "☕",
+            "Family Routine" to "🔁",
+            "Family Focus Guard" to "🎯",
+            "Family Behavior Analytics" to "📈"
+        )),
+        Folder("Камера и датчики", "📷", purple, listOf(
+            "Family Camera Guard" to "📷",
+            "Family Sensor Guard" to "📡",
+            "Family Dress Guard" to "👕"
+        )),
+        Folder("Family AI", "🧠", purple, listOf(
+            "Family AI Guardian" to "🧠",
+            "Family AI Coach" to "🎓",
+            "Family AI Reports" to "📊",
+            "Family AI Recommendations" to "💡",
+            "Family AI Learning" to "📚",
+            "Family AI Strictness" to "⚖",
+            "Family AI Authority" to "🔑"
+        ))
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -82,7 +107,8 @@ class MainActivity : Activity() {
         showMain()
     }
 
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
 
     private fun shape(color: Int, radius: Int = 20) =
         GradientDrawable().apply {
@@ -116,33 +142,43 @@ class MainActivity : Activity() {
         color: Int = white,
         bold: Boolean = false
     ) {
-        val t = text(value, size, color, bold)
-        t.setPadding(0, dp(5), 0, dp(5))
-        parent.addView(t)
+        val label = text(value, size, color, bold)
+        label.setPadding(0, dp(5), 0, dp(5))
+        parent.addView(label)
     }
 
     private fun addCard(
         parent: LinearLayout,
         title: String,
         subtitle: String,
+        icon: String = "◇",
         action: () -> Unit
     ) {
         val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(15), dp(14), dp(15), dp(14))
-            background = shape(card)
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = shape(card, 18)
             isClickable = true
             isFocusable = true
             setOnClickListener { action() }
         }
 
-        box.addView(text(title, 16f, white, true))
-        box.addView(text(subtitle, 12f, muted))
+        val iconView = text(icon, 25f, blue, true)
+        iconView.gravity = Gravity.CENTER
+        box.addView(iconView, LinearLayout.LayoutParams(dp(42), dp(42)))
 
-        val params = LinearLayout.LayoutParams(
-            -1, -2
-        )
+        val labels = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), 0, 0, 0)
+        }
+
+        labels.addView(text(title, 15f, white, true))
+        labels.addView(text(subtitle, 11f, muted))
+        box.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+        box.addView(text("›", 27f, muted))
+
+        val params = LinearLayout.LayoutParams(-1, -2)
         params.setMargins(0, dp(5), 0, dp(5))
         parent.addView(box, params)
     }
@@ -151,62 +187,72 @@ class MainActivity : Activity() {
         parent: LinearLayout,
         title: String,
         subtitle: String,
+        icon: String,
+        accent: Int,
         action: () -> Unit
     ) {
         val tile = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(8), dp(10), dp(8), dp(10))
-            background = shape(card, 18)
+            setPadding(dp(7), dp(12), dp(7), dp(12))
+            background = shape(card, 19)
             isClickable = true
             isFocusable = true
             setOnClickListener { action() }
         }
 
         tile.addView(
-            text("◇", 27f, purple, true).apply {
+            text(icon, 29f, accent, true).apply {
                 gravity = Gravity.CENTER
             }
         )
+
         tile.addView(
             text(title, 13f, white, true).apply {
                 gravity = Gravity.CENTER
+                setPadding(0, dp(5), 0, dp(2))
             }
         )
+
         tile.addView(
             text(subtitle, 10f, muted).apply {
                 gravity = Gravity.CENTER
             }
         )
 
-        val params = LinearLayout.LayoutParams(
-            0, dp(132), 1f
-        )
+        val params = LinearLayout.LayoutParams(0, dp(125), 1f)
         params.setMargins(dp(4), dp(4), dp(4), dp(4))
         parent.addView(tile, params)
     }
 
     private fun addGrid(
         parent: LinearLayout,
-        items: List<Pair<String, () -> Unit>>
+        items: List<Triple<String, String, () -> Unit>>,
+        accent: Int = blue
     ) {
         var index = 0
+
         while (index < items.size) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
             }
 
             val first = items[index]
-            addTile(row, first.first, "Открыть", first.second)
+            addTile(
+                row, first.first, "Открыть",
+                first.second, accent, first.third
+            )
 
             if (index + 1 < items.size) {
                 val second = items[index + 1]
-                addTile(row, second.first, "Открыть", second.second)
+                addTile(
+                    row, second.first, "Открыть",
+                    second.second, accent, second.third
+                )
             } else {
-                val empty = LinearLayout(this)
                 row.addView(
-                    empty,
-                    LinearLayout.LayoutParams(0, dp(132), 1f)
+                    LinearLayout(this),
+                    LinearLayout.LayoutParams(0, dp(125), 1f)
                 )
             }
 
@@ -238,24 +284,50 @@ class MainActivity : Activity() {
         val nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(5), dp(8), dp(5), dp(8))
+            setPadding(dp(5), dp(7), dp(5), dp(7))
             background = shape(Color.rgb(22, 29, 49), 0)
         }
 
-        listOf("Экранное время", "Контроль", "Настройки").forEach { tab ->
-            val item = text(
-                tab,
-                11f,
-                if (currentTab == tab) blue else muted,
-                currentTab == tab
-            ).apply {
+        val tabs = listOf(
+            "◷" to "Экранное время",
+            "🛡" to "Контроль",
+            "⚙" to "Настройки"
+        )
+
+        tabs.forEach { tab ->
+            val selected = currentTab == tab.second
+
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(dp(5), dp(12), dp(5), dp(12))
+                setPadding(dp(4), dp(5), dp(4), dp(5))
+                isClickable = true
+                isFocusable = true
                 setOnClickListener {
-                    currentTab = tab
+                    currentTab = tab.second
+                    currentFolder = null
                     renderTab()
+                    updateNavigation(nav)
                 }
             }
+
+            item.addView(
+                text(
+                    tab.first,
+                    19f,
+                    if (selected) blue else muted,
+                    selected
+                ).apply { gravity = Gravity.CENTER }
+            )
+
+            item.addView(
+                text(
+                    tab.second,
+                    10f,
+                    if (selected) blue else muted,
+                    selected
+                ).apply { gravity = Gravity.CENTER }
+            )
 
             nav.addView(
                 item,
@@ -266,6 +338,50 @@ class MainActivity : Activity() {
         root.addView(nav)
         setContentView(root)
         renderTab()
+    }
+
+    private fun updateNavigation(nav: LinearLayout) {
+        nav.removeAllViews()
+
+        val tabs = listOf(
+            "◷" to "Экранное время",
+            "🛡" to "Контроль",
+            "⚙" to "Настройки"
+        )
+
+        tabs.forEach { tab ->
+            val selected = currentTab == tab.second
+
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(4), dp(5), dp(4), dp(5))
+                isClickable = true
+                setOnClickListener {
+                    currentTab = tab.second
+                    currentFolder = null
+                    renderTab()
+                    updateNavigation(nav)
+                }
+            }
+
+            item.addView(
+                text(
+                    tab.first, 19f,
+                    if (selected) blue else muted
+                ).apply { gravity = Gravity.CENTER }
+            )
+
+            item.addView(
+                text(
+                    tab.second, 10f,
+                    if (selected) blue else muted,
+                    selected
+                ).apply { gravity = Gravity.CENTER }
+            )
+
+            nav.addView(item, LinearLayout.LayoutParams(0, -2, 1f))
+        }
     }
 
     private fun renderTab() {
@@ -287,97 +403,100 @@ class MainActivity : Activity() {
             13f, muted
         )
 
-        addCard(
-            content,
-            "🛡 Центр защиты",
-            "Общий статус системы • демонстрационный экран"
-        ) {
-            showModule("Protection Center")
+        if (currentFolder == null) {
+            showFolders()
+        } else {
+            showFolder(currentFolder!!)
         }
-
-        addCard(
-            content,
-            "Настройка модулей",
-            "Открой категории и настрой отдельные функции"
-        ) {
-            showCategories()
-        }
-
-        addLabel(content, "БЫСТРЫЙ ДОСТУП", 13f, blue, true)
-
-        addGrid(
-            content,
-            listOf(
-                "GeoSafe" to { showModule("Family GeoSafe") },
-                "SOS Center" to { showModule("Family SOS Center") },
-                "Family AI" to { showModule("Family AI Guardian") },
-                "Audit Center" to { showModule("Family Audit Center") }
-            )
-        )
     }
 
-    private fun showCategories() {
-        addLabel(content, "FAMILY CONTROL", 12f, blue, true)
-        addLabel(content, "Настройка модулей", 26f, white, true)
+    private fun showFolders() {
+        addCard(
+            content,
+            "Центр защиты",
+            "Общий статус системы",
+            "🛡"
+        ) {
+            showModule("Центр защиты")
+        }
+
+        addLabel(content, "ИНСТРУМЕНТЫ КОНТРОЛЯ", 13f, blue, true)
+
+        val items = folders.map { folder ->
+            Triple(folder.name, folder.icon, {
+                currentFolder = folder.name
+                renderTab()
+            })
+        }
+
+        addGrid(items, purple)
+    }
+
+    private fun showFolder(name: String) {
+        val folder = folders.firstOrNull { it.name == name } ?: return
+
+        addCard(
+            content,
+            "← Назад к папкам",
+            "Вернуться к разделу «Контроль»",
+            "↩"
+        ) {
+            currentFolder = null
+            renderTab()
+        }
+
+        addLabel(content, folder.name, 25f, white, true)
         addLabel(
             content,
-            "Выбери категорию. Внутри находятся отдельные модули.",
+            "${folder.modules.size} инструментов",
             13f, muted
         )
 
-        addGrid(
-            content,
-            categories.map { category ->
-                category.first to {
-                    showCategory(category.first, category.second)
-                }
-            }
-        )
-    }
-
-    private fun showCategory(
-        name: String,
-        modules: List<String>
-    ) {
-        addLabel(content, "КАТЕГОРИЯ", 12f, blue, true)
-        addLabel(content, name, 25f, white, true)
-
-        addGrid(
-            content,
-            modules.distinct().map { module ->
-                module to { showModule(module) }
-            }
-        )
-
-        addCard(content, "← Назад", "К категориям") {
-            showCategories()
+        val moduleTiles = folder.modules.map { module ->
+            Triple(module.first, module.second, {
+                showModule(module.first)
+            })
         }
+
+        addGrid(moduleTiles, folder.color)
     }
 
     private fun showModule(name: String) {
+        content.removeAllViews()
+
         addLabel(content, "FAMILY CONTROL", 12f, blue, true)
-        addLabel(content, name, 25f, white, true)
-        addLabel(
+        addCard(
             content,
-            "Настройки модуля",
-            15f, muted
-        )
+            "← Назад",
+            "Вернуться к предыдущему экрану",
+            "↩"
+        ) {
+            renderTab()
+        }
+
+        addLabel(content, name, 25f, white, true)
+        addLabel(content, "Настройки модуля", 15f, muted)
 
         addCard(
             content,
             "Статус функции",
-            "Интерфейс подготовлен. Реальная работа зависит от разрешений Android и подключения сервиса."
+            "Интерфейс подготовлен. Реальная работа зависит от разрешений Android и подключения сервиса.",
+            "●"
         ) {}
 
         addCard(
             content,
             "Права и разрешения",
-            "Настройки доступа будут подключены отдельно."
+            "Настройки доступа будут подключены отдельно.",
+            "🔑"
         ) {}
 
-        addCard(content, "← Назад", "Вернуться к категориям") {
-            showCategories()
-        }
+        addCard(
+            content,
+            "Журнал событий",
+            "Здесь будут отображаться действия модуля.",
+            "📋"
+        ) {}
     }
 
     private fun showScreenTime() {
@@ -392,49 +511,55 @@ class MainActivity : Activity() {
         addCard(
             content,
             "Дневной лимит",
-            "Родитель самостоятельно задаёт допустимое время"
+            "Родитель самостоятельно задаёт допустимое время",
+            "⏱"
         ) {
             showModule("Дневной лимит")
         }
 
         addCard(
             content,
-            "Расписание",
-            "Правила по дням недели"
-        ) {
-            showModule("Расписание")
-        }
-
-        addCard(
-            content,
-            "Ночной режим",
-            "Время отдыха и сна"
-        ) {
-            showModule("Ночной режим")
-        }
-
-        addCard(
-            content,
             "Перерывы",
-            "Напоминания об отдыхе"
+            "Напоминания об отдыхе",
+            "☕"
         ) {
             showModule("Перерывы")
         }
 
         addCard(
             content,
-            "Статистика",
-            "Отчёты об использовании приложений"
+            "Расписание",
+            "Правила по дням недели",
+            "📅"
         ) {
-            showModule("Статистика")
+            showModule("Расписание")
         }
 
         addCard(
             content,
-            "Режим управления",
-            "Мягкий • Стандартный • Строгий • Свой"
+            "Режимы контроля",
+            "Мягкий • Стандартный • Строгий • Максимальный • Пользовательский",
+            "🛡"
         ) {
-            showModule("Режим управления")
+            showModule("Режимы контроля")
+        }
+
+        addCard(
+            content,
+            "Наказания и последствия",
+            "Настраиваемые родителем ограничения",
+            "⚖"
+        ) {
+            showModule("Наказания и последствия")
+        }
+
+        addCard(
+            content,
+            "Статистика",
+            "Отчёты об использовании устройства",
+            "📊"
+        ) {
+            showModule("Статистика")
         }
     }
 
@@ -442,23 +567,81 @@ class MainActivity : Activity() {
         addLabel(content, "FAMILY CONTROL", 12f, blue, true)
         addLabel(content, "Настройки", 27f, white, true)
 
-        val items = listOf(
-            "Родительский аккаунт",
-            "Семья и участники",
-            "Устройства",
-            "Family Cloud и Family ID",
-            "Безопасность и PIN",
-            "Биометрия и двухфакторная защита",
-            "Роли и права родителей",
-            "Разрешения Family AI",
-            "Уведомления",
-            "Подписка",
-            "Внешний вид и язык",
-            "Данные и конфиденциальность"
+        val groups = listOf(
+            "Родительский аккаунт" to "👤",
+            "Семья и участники" to "👨‍👩‍👧",
+            "Устройства" to "📱",
+            "Безопасность" to "🔐",
+            "Полномочия Family AI" to "🧠",
+            "Родительские разрешения" to "🔑",
+            "Уведомления" to "🔔",
+            "Семейная инфраструктура" to "☁",
+            "Приложение и данные" to "⚙",
+            "О приложении" to "ℹ"
         )
 
-        items.forEach { item ->
-            addCard(content, item, "Открыть настройки") {
+        groups.forEach { item ->
+            addCard(
+                content,
+                item.first,
+                "Открыть раздел настроек",
+                item.second
+            ) {
+                showSettingsGroup(item.first)
+            }
+        }
+    }
+
+    private fun showSettingsGroup(name: String) {
+        content.removeAllViews()
+
+        addCard(
+            content,
+            "← Назад",
+            "Вернуться к настройкам",
+            "↩"
+        ) {
+            showSettings()
+        }
+
+        addLabel(content, name, 25f, white, true)
+
+        val subItems = when (name) {
+            "Семейная инфраструктура" -> listOf(
+                "Family Cloud",
+                "Family ID",
+                "Family Connection Manager"
+            )
+
+            "Приложение и данные" -> listOf(
+                "Внешний вид",
+                "Язык",
+                "Данные и конфиденциальность",
+                "Подписка"
+            )
+
+            "Безопасность" -> listOf(
+                "PIN-код",
+                "Биометрия",
+                "Двухфакторная защита"
+            )
+
+            "Полномочия Family AI" -> listOf(
+                "Разрешённые действия",
+                "Запрещённые действия",
+                "Автономные полномочия",
+                "Журнал решений AI"
+            )
+
+            else -> listOf(
+                "Основные параметры",
+                "Управление доступом",
+                "Дополнительные настройки"
+            )
+        }
+
+        subItems.forEach { item ->
+            addCard(content, item, "Открыть настройки", "⚙") {
                 showModule(item)
             }
         }
