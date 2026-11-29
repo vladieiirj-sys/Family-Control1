@@ -1,4 +1,5 @@
-package com.familycontrol.app
+
+com.familycontrol.app
 
 import android.app.Activity
 import android.os.Bundle
@@ -14,7 +15,96 @@ import android.widget.TextView
 import android.widget.Toast
 
 class MainActivity : Activity() {
-
+private val moduleGroups = listOf(
+        "ОСНОВНАЯ ЗАЩИТА" to listOf(
+            "Family System Guard",
+            "Family Content Shield",
+            "Family App Scanner",
+            "Family App Lock",
+            "Family Anti-Theft",
+            "Family Device Health",
+            "Family GeoSafe",
+            "Family SOS Center",
+            "Family Activity Monitor",
+            "Family Risk Detector",
+            "Family Permission Center",
+            "Family Sleep Guard",
+            "Family Anti-Scam",
+            "Family Connect",
+            "Family Network Guard",
+            "Family School Mode",
+            "Family Smart Rules",
+            "Family Backup & Recovery"
+        ),
+        "КИБЕРБЕЗОПАСНОСТЬ" to listOf(
+            "Family Threat Intelligence",
+            "Family Behavior Analytics",
+            "Family Privacy Guard",
+            "Family Identity Guard",
+            "Family Stranger Alert",
+            "Family Cyberbullying Shield",
+            "Family Digital Footprint",
+            "Family Download Guard",
+            "Family Firewall",
+            "Family Malware Shield",
+            "Family Sensor Guard",
+            "Family Tamper Detection",
+            "Family Bluetooth Guard",
+            "Family Update Guard"
+        ),
+        "УПРАВЛЕНИЕ УСТРОЙСТВАМИ" to listOf(
+            "Family Multi-Device",
+            "Family Device Recovery",
+            "Family Remote Management",
+            "Family Admin Center",
+            "Family Sync Engine",
+            "Family Battery Guard",
+            "Family Storage Guard"
+        ),
+        "ПОВСЕДНЕВНАЯ ЖИЗНЬ" to listOf(
+            "Family Calendar",
+            "Family Rewards",
+            "Family Safe Journey",
+            "Family Break Reminder",
+            "Family Routine",
+            "Family Focus Guard",
+            "Family Dress Guard"
+        ),
+        "УВЕДОМЛЕНИЯ И ОТЧЁТЫ" to listOf(
+            "Family Notification Center",
+            "Family Audit Center",
+            "Family AI Reports",
+            "Family AI Recommendations"
+        ),
+        "FAMILY AI" to listOf(
+            "Family AI Guardian",
+            "Family AI Coach",
+            "Family AI Strictness",
+            "Family AI Authority",
+            "Family AI Learning"
+        ),
+        "ЭКСТРЕННЫЕ ФУНКЦИИ" to listOf(
+            "Family Emergency Mode",
+            "Family Camera Guard"
+        ),
+        "FAMILY CLOUD" to listOf(
+            "Family Cloud",
+            "Family Family ID",
+            "Family Connection Manager"
+        ),
+        "ЭКОНОМИКА И НАГРАДЫ" to listOf(
+            "Family Coins",
+            "Family Store",
+            "Family Wallet",
+            "Family Rewards Engine",
+            "Family Purchase Approval",
+            "Family Economy Control",
+            "Family Auction"
+        ),
+        "ЦЕНТР УПРАВЛЕНИЯ" to listOf(
+            "Family Command Center"
+        )
+    )
     private val bg = Color.rgb(13, 19, 38)
     private val card = Color.rgb(30, 42, 69)
     private val white = Color.WHITE
@@ -23,7 +113,72 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        showHome()
+        private fun showHome() {
+        val layout = newPage()
+
+        addText(layout, "🛡 FAMILY CONTROL", 26f, white, true)
+        addText(
+            layout,
+            "COMMAND CENTER • VERSION 1.0",
+            12f,
+            blue,
+            true
+        )
+
+        addCard(
+            layout,
+            "👦",
+            "Добавить ребёнка",
+            "Создать профиль и подключить детский телефон"
+        ) {
+            showAddChild()
+        }
+
+        addText(
+            layout,
+            "ВСЕ МОДУЛИ FAMILY CONTROL",
+            17f,
+            white,
+            true
+        )
+
+        addText(
+            layout,
+            "Выбери категорию и открой нужный модуль.",
+            13f,
+            muted
+        )
+
+        for ((groupName, modules) in moduleGroups) {
+            addText(layout, groupName, 13f, blue, true)
+
+            for (moduleName in modules) {
+                addCard(
+                    layout,
+                    "🛡",
+                    moduleName,
+                    "Открыть настройки и статус модуля"
+                ) {
+                    showPage(
+                        moduleName,
+                        "Модуль включён в архитектуру Family Control. Реальные функции, разрешения и синхронизация будут подключаться поэтапно."
+                    )
+                }
+            }
+        }
+
+        addText(
+            layout,
+            "FAMILY CONTROL • CORE 1.0",
+            11f,
+            muted
+        )
+
+        setContentView(ScrollView(this).apply {
+            setBackgroundColor(bg)
+            addView(layout)
+        })
+        }
     }
 
     private fun dp(value: Int): Int =
