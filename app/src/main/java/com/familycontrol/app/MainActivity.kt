@@ -18,17 +18,17 @@ import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
 
-    private val bg = Color.rgb(12, 16, 32)
-    private val card = Color.rgb(29, 37, 61)
-    private val cardLight = Color.rgb(39, 51, 79)
+    private val bg = Color.rgb(15, 19, 24)
+    private val card = Color.rgb(25, 32, 40)
+    private val cardLight = Color.rgb(39, 49, 59)
     private val white = Color.WHITE
     private val muted = Color.rgb(166, 180, 207)
-    private val blue = Color.rgb(105, 145, 255)
+    private val blue = Color.rgb(131, 203, 255)
     private val purple = Color.rgb(170, 135, 255)
     private val green = Color.rgb(112, 220, 180)
     private val orange = Color.rgb(255, 190, 125)
 
-    private var currentTab = "Контроль"
+    private var currentTab = "Главная"
     private var currentFolder: String? = null
 
     private lateinit var root: LinearLayout
@@ -112,13 +112,15 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
         showMain()
     }
 
     override fun onResume() {
         super.onResume()
 
-        if (::content.isInitialized && currentTab == "Экранное время") {
+        if (::content.isInitialized && currentTab == "Время") {
             showScreenTime()
         }
     }
@@ -141,7 +143,7 @@ class MainActivity : Activity() {
         text = value
         textSize = size
         setTextColor(color)
-        if (bold) setTypeface(null, Typeface.BOLD)
+        typeface = Typeface.create(if (bold) "sans-serif-medium" else "sans-serif", Typeface.NORMAL)
     }
 
     private fun page(): LinearLayout =
@@ -182,6 +184,7 @@ class MainActivity : Activity() {
 
         val iconView = text(icon, 25f, blue, true)
         iconView.gravity = Gravity.CENTER
+        iconView.background = shape(cardLight, 14)
         box.addView(iconView, LinearLayout.LayoutParams(dp(42), dp(42)))
 
         val labels = LinearLayout(this).apply {
@@ -280,6 +283,7 @@ class MainActivity : Activity() {
 
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(16), dp(20), dp(20))
         }
 
         val scroll = ScrollView(this).apply {
@@ -293,12 +297,14 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(dp(5), dp(7), dp(5), dp(7))
-            background = shape(Color.rgb(22, 29, 49), 0)
+            background = shape(Color.rgb(20, 26, 33), 0)
         }
 
         val tabs = listOf(
-            "◷" to "Экранное время",
-            "🛡" to "Контроль",
+            "⌂" to "Главная",
+            "◷" to "Время",
+            "◇" to "Контроль",
+            "✦" to "Family AI",
             "⚙" to "Настройки"
         )
 
@@ -308,7 +314,8 @@ class MainActivity : Activity() {
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(dp(4), dp(5), dp(4), dp(5))
+                setPadding(dp(4), dp(10), dp(4), dp(10))
+                if (selected) background = shape(cardLight, 18)
                 isClickable = true
                 isFocusable = true
                 setOnClickListener {
@@ -341,8 +348,10 @@ class MainActivity : Activity() {
         nav.removeAllViews()
 
         val tabs = listOf(
-            "◷" to "Экранное время",
-            "🛡" to "Контроль",
+            "⌂" to "Главная",
+            "◷" to "Время",
+            "◇" to "Контроль",
+            "✦" to "Family AI",
             "⚙" to "Настройки"
         )
 
@@ -352,7 +361,8 @@ class MainActivity : Activity() {
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(dp(4), dp(5), dp(4), dp(5))
+                setPadding(dp(4), dp(10), dp(4), dp(10))
+                if (selected) background = shape(cardLight, 18)
                 isClickable = true
                 setOnClickListener {
                     currentTab = tab.second
@@ -380,10 +390,36 @@ class MainActivity : Activity() {
         content.removeAllViews()
 
         when (currentTab) {
+            "Главная" -> showDashboard()
+            "Family AI" -> showAiChat()
             "Контроль" -> showControl()
-            "Экранное время" -> showScreenTime()
+            "Время" -> showScreenTime()
             "Настройки" -> showSettings()
         }
+    }
+
+    private fun showDashboard() {
+        addLabel(content, "FAMILY / CONTROL", 12f, blue, true)
+        addLabel(content, "Моя семья", 32f, white, true)
+        addLabel(content, "Обзор текущего устройства", 14f, muted)
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(36, 66, 87), card))
+                .apply { cornerRadius = dp(26).toFloat() }
+            setPadding(dp(22), dp(20), dp(22), dp(20))
+        }
+        val usage = if (hasUsageAccess()) try { getTodayUsage() } catch (e: Exception) { null } else null
+        addLabel(hero, "СЕГОДНЯ · ЭКРАННОЕ ВРЕМЯ", 12f, blue, true)
+        addLabel(hero, if (usage.isNullOrEmpty()) "—" else formatUsage(usage.sumOf { it.totalTimeInForeground }), 38f, white, true)
+        val limit = aiPrefs.getInt("limit_minutes", 0)
+        addLabel(hero, if (limit > 0) "Дневной лимит: $limit мин · без блокировки" else "Дневной лимит не задан", 13f, muted)
+        content.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16); bottomMargin = dp(16) })
+        addLabel(content, "Быстрые действия", 20f, white, true)
+        addCard(content, "Family AI", "Локальный помощник", "✦") { showAiChat() }
+        addCard(content, "Дневной лимит", "Настроить время использования", "◷") { showLimitEditor() }
+        addCard(content, "Статистика", "Данные Android", "▥") { showScreenTime() }
+        addLabel(content, "Устройства", 20f, white, true)
+        addLabel(content, "Этот телефон · удалённые устройства пока не подключены", 14f, muted)
     }
 
     private fun showControl() {
@@ -512,7 +548,15 @@ class MainActivity : Activity() {
         addLabel(content, "Чат Family AI", 25f, white, true)
         addLabel(content, "Нейросетевой классификатор запросов. Ответы формируются из локальных данных; экспериментальная генерация доступна отдельно.", 13f, muted)
         val history = aiPrefs.getString("chat_history", "") ?: ""
-        if (history.isNotBlank()) addLabel(content, history, 15f)
+        if (history.isNotBlank()) {
+            history.split("\n\n").filter { it.isNotBlank() }.forEach { message ->
+                val bubble = text(message, 15f).apply {
+                    background = shape(card, 18)
+                    setPadding(dp(16), dp(12), dp(16), dp(12))
+                }
+                content.addView(bubble, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            }
+        }
         val field = EditText(this).apply {
             hint = "Задайте вопрос"
             setHintTextColor(muted)
