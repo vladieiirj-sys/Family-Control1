@@ -17,6 +17,11 @@
         android:roundIcon="@drawable/family_logo"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
+        <receiver android:name=".FamilyAdminReceiver" android:exported="true" android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data android:name="android.app.device_admin" android:resource="@xml/family_admin" />
+            <intent-filter><action android:name="android.app.action.DEVICE_ADMIN_ENABLED" /></intent-filter>
+        </receiver>
+
         <activity
             android:name="com.familycontrol.app.MainActivity"
             android:exported="true">
