@@ -1150,23 +1150,13 @@ class MainActivity : Activity() {
     }
 
     private fun reconcileManagedLimits() {
-        val policy = DevicePolicyBridge(this)
-        if (!policy.ready()) return
-        val previous = aiPrefs.getStringSet("managed_suspended", emptySet()).orEmpty().toSet()
-        val child = aiPrefs.getBoolean("child_mode",false)
-        val usage = if (child && hasUsageAccess()) runCatching { getTodayUsage() }.getOrNull() else null
-        val next = previous.toMutableSet()
-        val apps = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)
-            .map { it.activityInfo.packageName }.toSet() + previous
-        val totals = usage.orEmpty().associate { it.packageName to it.totalTimeInForeground }
-        val total = totals.values.sum()
-        for (pkg in apps) {
-            val eligible = policy.eligible(pkg)
-            val blocked = child && eligible && LimitRules.evaluate(aiPrefs,pkg,totals[pkg] ?: 0L,total,false) != null
-            if (blocked && pkg !in previous && policy.apply(pkg,true)) next.add(pkg)
-            if (!blocked && pkg in previous && policy.apply(pkg,false)) next.remove(pkg)
+        ManagedLimitRunner.reconcile(this)
+        if (!DevicePolicyBridge(this).ready()) return
+        val scheduler = getSystemService(JOB_SCHEDULER_SERVICE) as android.app.job.JobScheduler
+        if (scheduler.allPendingJobs.none { it.id == 4201 }) {
+            scheduler.schedule(android.app.job.JobInfo.Builder(4201,android.content.ComponentName(this,LimitCheckJob::class.java))
+                .setPeriodic(15*60*1000L).build())
         }
-        aiPrefs.edit().putStringSet("managed_suspended",next).apply()
     }
 
     private fun showChildMode() {
