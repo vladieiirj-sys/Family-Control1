@@ -510,7 +510,7 @@ class MainActivity : Activity() {
         content.removeAllViews()
         addCard(content, "← Назад", "Family AI", "↩") { showFamilyAi("Family AI Guardian") }
         addLabel(content, "Чат Family AI", 25f, white, true)
-        addLabel(content, "Локальный прототип: отвечает на вопросы о времени, лимите и полномочиях. Нейросеть не подключена.", 13f, muted)
+        addLabel(content, "Нейросетевой классификатор запросов. Ответы формируются из локальных данных; генеративная модель пока не подключена.", 13f, muted)
         val history = aiPrefs.getString("chat_history", "") ?: ""
         if (history.isNotBlank()) addLabel(content, history, 15f)
         val field = EditText(this).apply {
@@ -523,20 +523,21 @@ class MainActivity : Activity() {
         addCard(content, "Отправить", "Получить локальный ответ", "💬") {
             val question = field.text.toString().trim()
             if (question.isNotEmpty()) {
-                val q = question.lowercase(java.util.Locale.ROOT)
+                val intent = try { NeuralIntent(this).classify(question) } catch (e: Exception) { "unavailable" }
                 val answer = when {
-                    q.contains("лимит") -> {
+                    intent == "limit" -> {
                         val limit = aiPrefs.getInt("limit_minutes", 0)
                         if (limit == 0) "Дневной лимит не задан." else "Сохранённый лимит: " + limit + " мин. Автоматическая блокировка не реализована."
                     }
-                    q.contains("время") || q.contains("статистик") -> {
+                    intent == "usage" -> {
                         val usage = if (hasUsageAccess()) try { getTodayUsage() } catch (e: RuntimeException) { null } else null
                         if (usage.isNullOrEmpty()) "Нет доступной статистики текущего телефона. Проверьте разрешение Android."
                         else "Приблизительное суммарное время приложений: " + formatUsage(usage.sumOf { it.totalTimeInForeground })
                     }
-                    q.contains("отчёт") || q.contains("отчет") || q.contains("совет") -> aiPrefs.getString("last_analysis", "Сначала выполните анализ в Family AI Guardian.") ?: ""
-                    q.contains("прав") || q.contains("блок") || q.contains("наказ") -> "Я могу давать рекомендации, но не могу менять правила, блокировать приложения или назначать наказания."
-                    else -> "Пока я отвечаю только на вопросы о времени, лимите, отчётах и полномочиях. Языковая модель не подключена."
+                    intent == "report" -> aiPrefs.getString("last_analysis", "Сначала выполните анализ в Family AI Guardian.") ?: ""
+                    intent == "authority" -> "Я могу давать рекомендации, но не могу менять правила, блокировать приложения или назначать наказания."
+                    intent == "unavailable" -> "Веса нейросети не загружены. Требуется сборка с обученной моделью."
+                    else -> "Не уверен, что понял вопрос. Спросите о времени, лимите, отчётах или полномочиях."
                 }
                 val next = (history + "\n\nВы: " + question + "\nFamily AI: " + answer).takeLast(12000)
                 aiPrefs.edit().putString("chat_history", next).apply()
