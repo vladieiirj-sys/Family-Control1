@@ -47,6 +47,20 @@ jobs:
           mkdir -p app/src/main/assets
           mv family_ai_weights.json app/src/main/assets/
 
+      - name: Experimental language model smoke test
+        env:
+          OMP_NUM_THREADS: '2'
+          MKL_NUM_THREADS: '2'
+        run: |
+          python family-ai/make_demo_corpus.py
+          python family-ai/train_language.py demo_corpus.txt --steps 20 --output family_lm.pt
+
+      - name: Upload experimental model
+        uses: actions/upload-artifact@v4
+        with:
+          name: Family-AI-experimental
+          path: family_lm.pt
+
       - name: Build APK
         run: gradle assembleDebug
 
