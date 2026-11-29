@@ -1087,6 +1087,16 @@ class MainActivity : Activity() {
     }
 
     private fun showSettings() {
+        val pending = aiPrefs.getInt("extra_request",0)
+        if (pending > 0) addCard(content,"Запрос дополнительного времени","$pending мин · ожидает решения","◷") {
+            android.app.AlertDialog.Builder(this).setTitle("Запрос: $pending мин").setMessage("Одобрить добавление времени к дневному лимиту на сегодня?")
+                .setPositiveButton("Одобрить") { _,_ ->
+                    val day = java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.ROOT).format(java.util.Date())
+                    val old = if(aiPrefs.getString("extra_day","")==day) aiPrefs.getInt("extra_minutes",0) else 0
+                    aiPrefs.edit().putString("extra_day",day).putInt("extra_minutes",(old+pending).coerceAtMost(1440)).remove("extra_request").apply()
+                    renderTab()
+                }.setNegativeButton("Отклонить") { _,_ -> aiPrefs.edit().remove("extra_request").apply(); renderTab() }.show()
+        }
         addCard(content, "Режим устройства", "Настроить детский режим и PIN", "◇") { setupChildMode() }
         addLabel(content, "FAMILY CONTROL", 12f, blue, true)
         addLabel(content, "Настройки", 27f, white, true)
@@ -1169,6 +1179,19 @@ class MainActivity : Activity() {
         addLabel(content, if (LimitRules.resting(aiPrefs)) "Сейчас время отдыха (без системной блокировки)" else "Время отдыха сейчас не активно",14f,muted)
         if (usage != null && limit > 0) addLabel(content,"Осталось: "+formatUsage((limit*60000L-usage).coerceAtLeast(0L)),18f,blue,true)
         addLabel(content,if(limit>0) "Дневной лимит: "+formatUsage(limit*60000L) else "Дневной лимит не задан")
+        if (usage != null && limit > 0 && usage >= limit*60000L) {
+            addLabel(content,"Доступное время закончилось",24f,orange,true)
+        }
+        val pending = aiPrefs.getInt("extra_request",0)
+        if (pending > 0) addLabel(content,"Ожидает подтверждения: $pending мин",15f,blue)
+        addCard(content,"Запросить дополнительное время","Требуется подтверждение родителя","◷") {
+            val durations = intArrayOf(5,15,30,60)
+            android.app.AlertDialog.Builder(this).setTitle("Дополнительное время")
+                .setItems(arrayOf("5 минут","15 минут","30 минут","60 минут")) { _, index ->
+                    aiPrefs.edit().putInt("extra_request",durations[index]).apply()
+                    showChildMode()
+                }.setNegativeButton("Отмена",null).show()
+        }
         addCard(content,"Родительский режим","Вход по PIN","◇") { unlockParentMode() }
     }
 
