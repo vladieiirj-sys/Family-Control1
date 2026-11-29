@@ -1,0 +1,80 @@
+package com.familycontrol.app
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
+import android.content.Intent
+import java.util.Calendar
+
+object ManagedLimitRunner {
+    private data class DailyUsage(val packageName: String,val totalTimeInForeground: Long)
+    private fun hasUsageAccess(context: android.content.Context): Boolean {
+        val ops = context.getSystemService(android.content.Context.APP_OPS_SERVICE) as android.app.AppOpsManager
+        return ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,android.os.Process.myUid(),context.packageName)==android.app.AppOpsManager.MODE_ALLOWED
+    }
+    private fun getTodayUsage(context: android.content.Context): List<DailyUsage>? {
+        val manager = context.getSystemService(android.content.Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val now = System.currentTimeMillis()
+        val midnight = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val lookback = Calendar.getInstance().apply {
+            timeInMillis = midnight
+            add(Calendar.DAY_OF_YEAR, -1)
+        }.timeInMillis
+        val events = manager.queryEvents(lookback, now) ?: return null
+        val active = mutableMapOf<String, Long>()
+        val totals = mutableMapOf<String, Long>()
+        fun close(pkg: String, end: Long) {
+            val start = active.remove(pkg) ?: return
+            val duration = (minOf(end, now) - maxOf(start, midnight)).coerceAtLeast(0L)
+            totals[pkg] = (totals[pkg] ?: 0L) + duration
+        }
+        val event = UsageEvents.Event()
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
+            val pkg = event.packageName ?: continue
+            when (event.eventType) {
+                UsageEvents.Event.MOVE_TO_FOREGROUND -> active.putIfAbsent(pkg, event.timeStamp)
+                UsageEvents.Event.MOVE_TO_BACKGROUND -> close(pkg, event.timeStamp)
+                16, 26, 27 -> active.keys.toList().forEach { close(it, event.timeStamp) }
+            }
+        }
+        active.keys.toList().forEach { close(it, now) }
+        return totals.filterValues { it > 0L }.map { DailyUsage(it.key, it.value) }
+            .sortedByDescending { it.totalTimeInForeground }
+    }
+
+
+    fun reconcile(context: android.content.Context) {
+        val policy = DevicePolicyBridge(context)
+        if (!policy.ready()) return
+        val aiPrefs = context.getSharedPreferences("family_rules",0)
+        val packageManager = context.packageManager
+        val previous = aiPrefs.getStringSet("managed_suspended", emptySet()).orEmpty().toSet()
+        val child = aiPrefs.getBoolean("child_mode",false)
+        val usage = if (child && hasUsageAccess(context)) runCatching { getTodayUsage(context) }.getOrNull() else null
+        val next = previous.toMutableSet()
+        val apps = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)
+            .map { it.activityInfo.packageName }.toSet() + previous
+        val totals = usage.orEmpty().associate { it.packageName to it.totalTimeInForeground }
+        val total = totals.values.sum()
+        for (pkg in apps) {
+            val eligible = policy.eligible(pkg)
+            val blocked = child && eligible && LimitRules.evaluate(aiPrefs,pkg,totals[pkg] ?: 0L,total,false) != null
+            if (blocked && pkg !in previous && policy.apply(pkg,true)) next.add(pkg)
+            if (!blocked && pkg in previous && policy.apply(pkg,false)) next.remove(pkg)
+        }
+        aiPrefs.edit().putStringSet("managed_suspended",next).apply()
+    }
+
+
+}
+class LimitCheckJob : android.app.job.JobService() {
+    override fun onStartJob(params: android.app.job.JobParameters): Boolean {
+        Thread { try { ManagedLimitRunner.reconcile(applicationContext) } finally { jobFinished(params,false) } }.start()
+        return true
+    }
+    override fun onStopJob(params: android.app.job.JobParameters): Boolean = true
+}
