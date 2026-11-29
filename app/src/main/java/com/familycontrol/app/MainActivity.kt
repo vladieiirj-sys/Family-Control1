@@ -440,6 +440,14 @@ class MainActivity : Activity() {
     }
 
     private fun showModule(name: String) {
+        if (name == "Дневной лимит") {
+            showLimitEditor()
+            return
+        }
+        if (name.startsWith("Family AI") || name in listOf("Разрешённые действия", "Запрещённые действия", "Автономные полномочия", "Журнал решений AI")) {
+            showFamilyAi(name)
+            return
+        }
         content.removeAllViews()
 
         addLabel(content, "FAMILY CONTROL", 12f, blue, true)
@@ -471,6 +479,89 @@ class MainActivity : Activity() {
             "Здесь будут отображаться действия модуля.",
             "📋"
         ) {}
+    }
+
+    private val aiPrefs by lazy { getSharedPreferences("family_rules", MODE_PRIVATE) }
+
+    private fun showLimitEditor() {
+        content.removeAllViews()
+        addCard(content, "← Назад", "Экранное время", "↩") { renderTab() }
+        addLabel(content, "Дневной лимит", 25f, white, true)
+        addLabel(content, "Лимит в минутах. 0 — не задан. Пока используется только для рекомендаций.", 14f, muted)
+        val field = EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setTextColor(white)
+            setText(aiPrefs.getInt("limit_minutes", 0).toString())
+        }
+        content.addView(field)
+        addCard(content, "Сохранить", "Сохранить на этом телефоне", "✓") {
+            val value = field.text.toString().toIntOrNull()
+            if (value == null || value !in 0..1440) {
+                field.error = "Введите число от 0 до 1440"
+            } else {
+                aiPrefs.edit().putInt("limit_minutes", value).apply()
+                Toast.makeText(this, "Лимит сохранён", Toast.LENGTH_SHORT).show()
+                renderTab()
+            }
+        }
+    }
+
+    private fun showFamilyAi(name: String) {
+        content.removeAllViews()
+        addCard(content, "← Назад", "Вернуться к разделу", "↩") {
+            if (currentTab == "Настройки") showSettingsGroup("Полномочия Family AI") else renderTab()
+        }
+        addLabel(content, name, 25f, white, true)
+        addLabel(content, "Локальный помощник • анализ по правилам • без языковой модели", 13f, purple)
+        addLabel(content, "Анализируется только текущий телефон. Данные не отправляются в облако.", 13f, muted)
+        when (name) {
+            "Family AI Authority", "Разрешённые действия", "Запрещённые действия", "Автономные полномочия" -> {
+                addLabel(content, "Разрешено: читать доступную статистику и предлагать рекомендации.", 15f)
+                addLabel(content, "Запрещено: менять правила, блокировать приложения, назначать наказания и ограничивать SOS.", 15f, orange)
+                addLabel(content, "Автономное управление отключено.", 14f, muted)
+                return
+            }
+            "Family AI Learning" -> {
+                addLabel(content, "Обучение модели пока не подключено. История ребёнка не собирается для обучения.", 15f)
+                return
+            }
+            "Family AI Strictness" -> {
+                addLabel(content, "Помощник не меняет строгость контроля. Решения принимает родитель.", 15f)
+                return
+            }
+            "Журнал решений AI" -> {
+                addLabel(content, aiPrefs.getString("last_analysis", "Анализ ещё не выполнялся.") ?: "", 15f)
+                addLabel(content, "Сохраняется только последний локальный анализ. Автономных действий нет.", 13f, muted)
+                return
+            }
+        }
+        if (!hasUsageAccess()) {
+            addCard(content, "Разрешить статистику", "Открыть настройки Android", "🔑") { openUsageAccessSettings() }
+        } else {
+            addCard(content, "Выполнить анализ", "Получить отчёт и рекомендации", "🧠") {
+                val usage = try { getTodayUsage() } catch (e: RuntimeException) { null }
+                if (usage.isNullOrEmpty()) {
+                    Toast.makeText(this, "Недостаточно данных для анализа", Toast.LENGTH_LONG).show()
+                } else {
+                    val total = usage.sumOf { it.totalTimeInForeground }
+                    val limit = aiPrefs.getInt("limit_minutes", 0)
+                    val recommendation = when {
+                        limit == 0 -> "Обсудите семейный распорядок и при необходимости задайте дневной лимит."
+                        total >= limit * 60000L -> "Оценка времени достигла заданного лимита. Обсудите отдых и планы; автоматических ограничений нет."
+                        else -> "Оценка времени ниже заданного лимита. Учитывайте учебные задачи и регулярные перерывы."
+                    }
+                    val report = "Оценка суммарного времени: " + formatUsage(total) +
+                        "\nСамое используемое приложение: " + getAppLabel(usage.first().packageName) +
+                        "\nРекомендация: " + recommendation +
+                        "\nСтатистика приблизительная. Это не оценка поведения ребёнка."
+                    aiPrefs.edit().putString("last_analysis", report).apply()
+                    android.app.AlertDialog.Builder(this).setTitle("Family AI — отчёт")
+                        .setMessage(report).setPositiveButton("Закрыть", null).show()
+                }
+            }
+        }
+        addCard(content, "Последний анализ", "Локальный журнал", "📋") { showFamilyAi("Журнал решений AI") }
+        addCard(content, "Дневной лимит", "Настройка родителем", "⏱") { showLimitEditor() }
     }
 
     // СТАТИСТИКА ИСПОЛЬЗОВАНИЯ
