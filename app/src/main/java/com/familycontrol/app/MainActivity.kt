@@ -204,6 +204,24 @@ class MainActivity : Activity() {
         else -> if (icon.any { Character.isSurrogate(it) } || icon.contains('\uFE0F')) "◇" else icon
     }
 
+    private fun vectorIcon(symbol: String, tint: Int): ImageView = ImageView(this).apply {
+        val res = when(cleanIcon(symbol)) {
+            "⌂" -> R.drawable.fc_home
+            "◷" -> R.drawable.fc_clock
+            "✦" -> R.drawable.fc_spark
+            "⚙" -> R.drawable.fc_settings
+            "▯" -> R.drawable.fc_phone
+            "▤" -> R.drawable.fc_calendar
+            "◎" -> R.drawable.fc_globe
+            "⊙" -> R.drawable.fc_pin
+            else -> R.drawable.fc_shield
+        }
+        setImageResource(res)
+        setColorFilter(tint)
+        scaleType = ImageView.ScaleType.CENTER_INSIDE
+        setPadding(dp(7),dp(7),dp(7),dp(7))
+    }
+
     private fun addCard(
         parent: LinearLayout,
         title: String,
@@ -221,8 +239,7 @@ class MainActivity : Activity() {
             setOnClickListener { action() }
         }
 
-        val iconView = text(cleanIcon(icon), 25f, blue, true)
-        iconView.gravity = Gravity.CENTER
+        val iconView = vectorIcon(icon, blue)
         iconView.background = shape(cardLight, 14)
         box.addView(iconView, LinearLayout.LayoutParams(dp(42), dp(42)))
 
@@ -261,9 +278,7 @@ class MainActivity : Activity() {
         }
 
         tile.addView(
-            text(cleanIcon(icon), 29f, accent, true).apply {
-                gravity = Gravity.CENTER
-            }
+            vectorIcon(icon, accent), LinearLayout.LayoutParams(dp(42),dp(42))
         )
 
         tile.addView(
@@ -366,8 +381,7 @@ class MainActivity : Activity() {
             }
 
             item.addView(
-                text(tab.first, 19f, if (selected) blue else muted, selected)
-                    .apply { gravity = Gravity.CENTER }
+                vectorIcon(tab.first, if (selected) blue else muted), LinearLayout.LayoutParams(dp(32),dp(32))
             )
 
             item.addView(
