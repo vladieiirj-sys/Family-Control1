@@ -575,7 +575,44 @@ class MainActivity : Activity() {
         addGrid(content, moduleTiles, folder.color)
     }
 
+    private fun showFamilyInfrastructure(name: String) {
+        if(aiPrefs.getBoolean("child_mode",false)) { showChildMode(); return }
+        content.removeAllViews()
+        addCard(content,"Назад","Семейная инфраструктура","‹") { showSettingsGroup("Семейная инфраструктура") }
+        addLabel(content,name,28f,white,true)
+        val id=aiPrefs.getString("local_family_id",null)
+        when(name) {
+            "Family ID" -> {
+                addLabel(content,"Локальный профиль семьи. Не является облачным аккаунтом.",14f,muted)
+                addLabel(content,aiPrefs.getString("family_name","Моя семья").orEmpty(),22f,white,true)
+                addLabel(content,id ?: "Профиль ещё не создан",14f,muted)
+                addCard(content,if(id==null) "Создать профиль" else "Изменить название","Хранится на этом устройстве","◇") {
+                    val field=EditText(this).apply { setSingleLine(true); setText(aiPrefs.getString("family_name","Моя семья")) }
+                    android.app.AlertDialog.Builder(this).setTitle("Название семьи").setView(field)
+                        .setNegativeButton("Отмена",null).setPositiveButton("Сохранить") { _,_ ->
+                            val value=field.text.toString().trim().take(80)
+                            if(value.isNotEmpty()) {
+                                aiPrefs.edit().putString("family_name",value).putString("local_family_id",id ?: java.util.UUID.randomUUID().toString()).apply()
+                                showFamilyInfrastructure(name)
+                            }
+                        }.show()
+                }
+            }
+            "Family Cloud" -> {
+                addLabel(content,"Облако не подключено",20f,orange,true)
+                addLabel(content,"Семейные правила хранятся локально. Для синхронизации необходим сервер с аутентификацией и защищённым хранением.",14f,muted)
+            }
+            else -> {
+                addLabel(content,"Текущее устройство",20f,white,true)
+                addLabel(content,android.os.Build.MANUFACTURER+" "+android.os.Build.MODEL,16f,muted)
+                addLabel(content,if(DevicePolicyBridge(this).ready()) "Управление Android доступно" else "Device Owner не настроен",14f,muted)
+                addLabel(content,"Удалённые устройства не подключены. Без сервера безопасная привязка недоступна.",14f,muted)
+            }
+        }
+    }
+
     private fun showModule(name: String) {
+        if(name in listOf("Family ID","Family Cloud","Family Connection Manager","Family Remote Management","Family Multi-Device")) { showFamilyInfrastructure(name); return }
         if(name=="Внешний вид") { showAppearance(); return }
         if (name in listOf("Расписание", "Family Sleep Guard")) { showRestSchedule(); return }
         if (name in listOf("Лимиты приложений", "Family App Lock")) { showAppLimits(); return }
@@ -1417,6 +1454,8 @@ class MainActivity : Activity() {
         addLabel(content, name, 25f, white, true)
 
         val subItems = when (name) {
+            "Семья и участники", "Родительский аккаунт" -> listOf("Family ID")
+            "Устройства" -> listOf("Family Connection Manager","Family Remote Management")
             "Семейная инфраструктура" -> listOf(
                 "Family Cloud",
                 "Family ID",
