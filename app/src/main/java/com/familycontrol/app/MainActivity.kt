@@ -429,7 +429,7 @@ class MainActivity : Activity() {
             })
         }
 
-        addGrid(items, purple)
+        addGrid(content, items, purple)
     }
 
     private fun showFolder(name: String) {
@@ -458,7 +458,7 @@ class MainActivity : Activity() {
             })
         }
 
-        addGrid(moduleTiles, folder.color)
+        addGrid(content, moduleTiles, folder.color)
     }
 
     private fun showModule(name: String) {
