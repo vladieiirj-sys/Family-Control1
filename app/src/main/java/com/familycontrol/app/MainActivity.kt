@@ -695,8 +695,7 @@ class MainActivity : Activity() {
     }
 
     private fun syncTodayLimit() {
-        val day = (Calendar.getInstance().get(Calendar.DAY_OF_WEEK)+5)%7
-        val value = if(aiPrefs.getBoolean("daily_enabled",false)) aiPrefs.getInt("day_"+day,120) else 0
+        val value = LimitRules.dailyMinutes(aiPrefs)
         aiPrefs.edit().putInt("limit_minutes",value).apply()
     }
 
@@ -1154,7 +1153,9 @@ class MainActivity : Activity() {
         addLabel(content,"Настройки ограничений доступны родителю. Системная блокировка пока не включена.",14f,muted)
         val usage = if (hasUsageAccess()) runCatching { getTodayUsage().orEmpty().sumOf { it.totalTimeInForeground } }.getOrNull() else null
         addLabel(content,"Сегодня: "+(usage?.let { formatUsage(it) } ?: "Нет данных"),22f,blue,true)
-        val limit = aiPrefs.getInt("limit_minutes",0)
+        val limit = LimitRules.dailyMinutes(aiPrefs)
+        addLabel(content, if (LimitRules.resting(aiPrefs)) "Сейчас время отдыха (без системной блокировки)" else "Время отдыха сейчас не активно",14f,muted)
+        if (usage != null && limit > 0) addLabel(content,"Осталось: "+formatUsage((limit*60000L-usage).coerceAtLeast(0L)),18f,blue,true)
         addLabel(content,if(limit>0) "Дневной лимит: "+formatUsage(limit*60000L) else "Дневной лимит не задан")
         addCard(content,"Родительский режим","Вход по PIN","◇") { unlockParentMode() }
     }
