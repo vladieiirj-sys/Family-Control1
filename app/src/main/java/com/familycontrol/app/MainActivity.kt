@@ -1,5 +1,5 @@
 
-com.familycontrol.app
+package com.familycontrol.app
 
 import android.app.Activity
 import android.os.Bundle
@@ -15,7 +15,14 @@ import android.widget.TextView
 import android.widget.Toast
 
 class MainActivity : Activity() {
-private val moduleGroups = listOf(
+
+    private val bg = Color.rgb(13, 19, 38)
+    private val card = Color.rgb(30, 42, 69)
+    private val white = Color.WHITE
+    private val muted = Color.rgb(175, 190, 218)
+    private val blue = Color.rgb(116, 164, 255)
+
+    private val moduleGroups = listOf(
         "ОСНОВНАЯ ЗАЩИТА" to listOf(
             "Family System Guard",
             "Family Content Shield",
@@ -89,7 +96,7 @@ private val moduleGroups = listOf(
         ),
         "FAMILY CLOUD" to listOf(
             "Family Cloud",
-            "Family Family ID",
+            "Family ID",
             "Family Connection Manager"
         ),
         "ЭКОНОМИКА И НАГРАДЫ" to listOf(
@@ -105,80 +112,10 @@ private val moduleGroups = listOf(
             "Family Command Center"
         )
     )
-    private val bg = Color.rgb(13, 19, 38)
-    private val card = Color.rgb(30, 42, 69)
-    private val white = Color.WHITE
-    private val muted = Color.rgb(175, 190, 218)
-    private val blue = Color.rgb(116, 164, 255)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        private fun showHome() {
-        val layout = newPage()
-
-        addText(layout, "🛡 FAMILY CONTROL", 26f, white, true)
-        addText(
-            layout,
-            "COMMAND CENTER • VERSION 1.0",
-            12f,
-            blue,
-            true
-        )
-
-        addCard(
-            layout,
-            "👦",
-            "Добавить ребёнка",
-            "Создать профиль и подключить детский телефон"
-        ) {
-            showAddChild()
-        }
-
-        addText(
-            layout,
-            "ВСЕ МОДУЛИ FAMILY CONTROL",
-            17f,
-            white,
-            true
-        )
-
-        addText(
-            layout,
-            "Выбери категорию и открой нужный модуль.",
-            13f,
-            muted
-        )
-
-        for ((groupName, modules) in moduleGroups) {
-            addText(layout, groupName, 13f, blue, true)
-
-            for (moduleName in modules) {
-                addCard(
-                    layout,
-                    "🛡",
-                    moduleName,
-                    "Открыть настройки и статус модуля"
-                ) {
-                    showPage(
-                        moduleName,
-                        "Модуль включён в архитектуру Family Control. Реальные функции, разрешения и синхронизация будут подключаться поэтапно."
-                    )
-                }
-            }
-        }
-
-        addText(
-            layout,
-            "FAMILY CONTROL • CORE 1.0",
-            11f,
-            muted
-        )
-
-        setContentView(ScrollView(this).apply {
-            setBackgroundColor(bg)
-            addView(layout)
-        })
-        }
+        showHome()
     }
 
     private fun dp(value: Int): Int =
@@ -287,6 +224,13 @@ private val moduleGroups = listOf(
         layout.addView(box, params)
     }
 
+    private fun setPage(layout: LinearLayout) {
+        setContentView(ScrollView(this).apply {
+            setBackgroundColor(bg)
+            addView(layout)
+        })
+    }
+
     private fun showPage(title: String, description: String) {
         val layout = newPage()
 
@@ -297,8 +241,8 @@ private val moduleGroups = listOf(
         addCard(
             layout,
             "📋",
-            "Статус",
-            "Этот раздел подготовлен. Подключение функций будет следующим этапом."
+            "Статус модуля",
+            "Интерфейс подготовлен. Реальные функции будут подключаться поэтапно."
         ) {}
 
         addCard(
@@ -310,10 +254,7 @@ private val moduleGroups = listOf(
             showHome()
         }
 
-        setContentView(ScrollView(this).apply {
-            setBackgroundColor(bg)
-            addView(layout)
-        })
+        setPage(layout)
     }
 
     private fun showAddChild() {
@@ -345,39 +286,7 @@ private val moduleGroups = listOf(
             InputType.TYPE_CLASS_NUMBER
         )
 
-        addText(
-            layout,
-            "СПОСОБ ПОДКЛЮЧЕНИЯ",
-            13f,
-            blue,
-            true
-        )
-
-        addCard(
-            layout,
-            "🔳",
-            "Подключить по QR-коду",
-            "Подготовка приглашения для детского телефона"
-        ) {
-            Toast.makeText(
-                this,
-                "Сначала заполни данные ребёнка",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-
-        addCard(
-            layout,
-            "🔑",
-            "Подключить по временному коду",
-            "Подготовка одноразового приглашения"
-        ) {
-            Toast.makeText(
-                this,
-                "Сначала заполни данные ребёнка",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
+        addText(layout, "СПОСОБ ПОДКЛЮЧЕНИЯ", 13f, blue, true)
 
         addButton(layout, "Продолжить") {
             val name = nameInput.text.toString().trim()
@@ -405,10 +314,7 @@ private val moduleGroups = listOf(
             showHome()
         }
 
-        setContentView(ScrollView(this).apply {
-            setBackgroundColor(bg)
-            addView(layout)
-        })
+        setPage(layout)
     }
 
     private fun showConnectionOptions(name: String, age: Int) {
@@ -430,11 +336,11 @@ private val moduleGroups = listOf(
             layout,
             "🔳",
             "QR-код",
-            "Подключение с помощью камеры детского телефона"
+            "Подготовка защищённого QR-приглашения"
         ) {
             showPage(
                 "Подключение по QR",
-                "Следующий этап — создание настоящего защищённого QR-приглашения через Family Cloud."
+                "Создание настоящего QR-приглашения потребует подключения Family Cloud."
             )
         }
 
@@ -442,11 +348,11 @@ private val moduleGroups = listOf(
             layout,
             "🔑",
             "Временный код",
-            "Подключение с помощью кода приглашения"
+            "Одноразовое приглашение для детского телефона"
         ) {
             showPage(
                 "Временный код",
-                "Следующий этап — создание одноразового кода на сервере Family Cloud."
+                "Создание одноразового кода потребует подключения Family Cloud."
             )
         }
 
@@ -459,10 +365,7 @@ private val moduleGroups = listOf(
             showAddChild()
         }
 
-        setContentView(ScrollView(this).apply {
-            setBackgroundColor(bg)
-            addView(layout)
-        })
+        setPage(layout)
     }
 
     private fun showHome() {
@@ -471,32 +374,11 @@ private val moduleGroups = listOf(
         addText(layout, "🛡 FAMILY CONTROL", 26f, white, true)
         addText(
             layout,
-            "COMMAND CENTER  •  VERSION 1.0",
+            "COMMAND CENTER • VERSION 1.0",
             12f,
             blue,
             true
         )
-
-        val welcome = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(18), dp(20), dp(18))
-            background = rounded(Color.rgb(43, 58, 96), 25)
-        }
-
-        welcome.addView(
-            makeText("Семейный командный центр", 21f, white, true)
-        )
-        welcome.addView(
-            makeText(
-                "Единое управление безопасностью семьи",
-                13f,
-                muted
-            )
-        )
-
-        val welcomeParams = LinearLayout.LayoutParams(-1, -2)
-        welcomeParams.setMargins(0, dp(20), 0, dp(16))
-        layout.addView(welcome, welcomeParams)
 
         addCard(
             layout,
@@ -507,108 +389,46 @@ private val moduleGroups = listOf(
             showAddChild()
         }
 
-        addText(layout, "СИСТЕМА ЗАЩИТЫ", 13f, blue, true)
-
-        addCard(
+        addText(
             layout,
-            "🤖",
-            "Family AI Guardian",
-            "Помощник и контроль выполнения правил"
-        ) {
-            showPage("Family AI Guardian", "Настройка полномочий AI.")
+            "ВСЕ МОДУЛИ FAMILY CONTROL",
+            17f,
+            white,
+            true
+        )
+
+        addText(
+            layout,
+            "Выбери категорию и открой нужный модуль.",
+            13f,
+            muted
+        )
+
+        for ((groupName, modules) in moduleGroups) {
+            addText(layout, groupName, 13f, blue, true)
+
+            for (moduleName in modules) {
+                addCard(
+                    layout,
+                    "🛡",
+                    moduleName,
+                    "Открыть страницу модуля"
+                ) {
+                    showPage(
+                        moduleName,
+                        "Модуль включён в архитектуру Family Control. Реальные функции и синхронизация будут подключаться поэтапно."
+                    )
+                }
+            }
         }
 
-        addCard(
+        addText(
             layout,
-            "🛡",
-            "Family System Guard",
-            "Защита настроек устройства"
-        ) {
-            showPage("Family System Guard", "Настройки защиты устройства.")
-        }
+            "FAMILY CONTROL • CORE 1.0",
+            11f,
+            muted
+        )
 
-        addCard(
-            layout,
-            "🔞",
-            "Family Content Shield",
-            "Фильтрация нежелательного содержимого"
-        ) {
-            showPage("Family Content Shield", "Настройка семейных фильтров.")
-        }
-
-        addCard(
-            layout,
-            "🔒",
-            "Family App Lock",
-            "Правила доступа к приложениям"
-        ) {
-            showPage("Family App Lock", "Настройка ограничений.")
-        }
-
-        addCard(
-            layout,
-            "📍",
-            "Family GeoSafe",
-            "Геозоны и безопасность маршрутов"
-        ) {
-            showPage("Family GeoSafe", "Настройка геозон.")
-        }
-
-        addCard(
-            layout,
-            "🆘",
-            "Family SOS Center",
-            "Экстренная помощь"
-        ) {
-            showPage("Family SOS Center", "Экстренные контакты и помощь.")
-        }
-
-        addText(layout, "МОНИТОРИНГ И УПРАВЛЕНИЕ", 13f, blue, true)
-
-        addCard(
-            layout,
-            "📊",
-            "Family Activity Monitor",
-            "Статистика активности устройств"
-        ) {
-            showPage("Family Activity Monitor", "История событий и статистика.")
-        }
-
-        addCard(
-            layout,
-            "🔔",
-            "Family Notification Center",
-            "Системные уведомления"
-        ) {
-            showPage("Family Notification Center", "Уведомления для родителя.")
-        }
-
-        addCard(
-            layout,
-            "📋",
-            "Family Audit Center",
-            "Журнал действий и решений AI"
-        ) {
-            showPage("Family Audit Center", "История действий системы.")
-        }
-
-        addCard(
-            layout,
-            "👕",
-            "Family Dress Guard",
-            "Правила одежды и видеоотчёты"
-        ) {
-            showPage(
-                "Family Dress Guard",
-                "Настройка прозрачных проверок по правилам родителя."
-            )
-        }
-
-        addText(layout, "FAMILY CONTROL 1.0", 11f, muted)
-
-        setContentView(ScrollView(this).apply {
-            setBackgroundColor(bg)
-            addView(layout)
-        })
+        setPage(layout)
     }
 }
