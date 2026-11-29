@@ -2,7 +2,7 @@ package com.familycontrol.app
 
 import android.app.Activity
 import android.app.AppOpsManager
-import android.app.usage.UsageStats
+import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.os.Bundle
 import android.graphics.Color
@@ -501,25 +501,42 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun getTodayUsage(): List<UsageStats> {
-        val manager = getSystemService(USAGE_STATS_SERVICE)
-                as UsageStatsManager
+    private data class DailyUsage(val packageName: String, val totalTimeInForeground: Long)
 
-        val calendar = Calendar.getInstance()
-        calendar.set(Calendar.HOUR_OF_DAY, 0)
-        calendar.set(Calendar.MINUTE, 0)
-        calendar.set(Calendar.SECOND, 0)
-        calendar.set(Calendar.MILLISECOND, 0)
-
-        return manager.queryUsageStats(
-            UsageStatsManager.INTERVAL_DAILY,
-            calendar.timeInMillis,
-            System.currentTimeMillis()
-        ).filter {
-            it.totalTimeInForeground > 0
-        }.sortedByDescending {
-            it.totalTimeInForeground
+    private fun getTodayUsage(): List<DailyUsage>? {
+        val manager = getSystemService(USAGE_STATS_SERVICE) as UsageStatsManager
+        val now = System.currentTimeMillis()
+        val midnight = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val lookback = Calendar.getInstance().apply {
+            timeInMillis = midnight
+            add(Calendar.DAY_OF_YEAR, -1)
+        }.timeInMillis
+        val events = manager.queryEvents(lookback, now) ?: return null
+        val active = mutableMapOf<String, Long>()
+        val totals = mutableMapOf<String, Long>()
+        fun close(pkg: String, end: Long) {
+            val start = active.remove(pkg) ?: return
+            val duration = (minOf(end, now) - maxOf(start, midnight)).coerceAtLeast(0L)
+            totals[pkg] = (totals[pkg] ?: 0L) + duration
         }
+        val event = UsageEvents.Event()
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
+            val pkg = event.packageName ?: continue
+            when (event.eventType) {
+                UsageEvents.Event.MOVE_TO_FOREGROUND -> active.putIfAbsent(pkg, event.timeStamp)
+                UsageEvents.Event.MOVE_TO_BACKGROUND -> close(pkg, event.timeStamp)
+                16, 26, 27 -> active.keys.toList().forEach { close(it, event.timeStamp) }
+            }
+        }
+        active.keys.toList().forEach { close(it, now) }
+        return totals.filterValues { it > 0L }.map { DailyUsage(it.key, it.value) }
+            .sortedByDescending { it.totalTimeInForeground }
     }
 
     private fun getAppLabel(packageName: String): String {
@@ -538,10 +555,11 @@ class MainActivity : Activity() {
         addLabel(content, "Экранное время", 27f, white, true)
         addLabel(
             content,
-            "Статистика использования устройства за сегодня",
+            "Оценка использования текущего телефона за сегодня",
             13f, muted
         )
 
+        addLabel(content, if (hasUsageAccess()) "Доступ к статистике: предоставлен" else "Доступ к статистике: не предоставлен", 13f, muted)
         if (!hasUsageAccess()) {
             addCard(
                 content,
@@ -558,13 +576,17 @@ class MainActivity : Activity() {
                 13f, muted
             )
         } else {
-            val usage = getTodayUsage()
+            val result = try { getTodayUsage() } catch (e: RuntimeException) { null }
+            val usage = result.orEmpty()
+            if (result == null) {
+                addLabel(content, "Android не вернул статистику. Проверь доступ и разблокировку устройства.", 13f, orange)
+            }
             val total = usage.sumOf { it.totalTimeInForeground }
 
             addCard(
                 content,
-                "Общее время сегодня",
-                formatUsage(total),
+                "Суммарное время приложений",
+                if (usage.isEmpty()) "Нет данных" else formatUsage(total),
                 "⏱"
             ) {}
 
@@ -577,7 +599,7 @@ class MainActivity : Activity() {
             if (usage.isEmpty()) {
                 addLabel(
                     content,
-                    "Данные пока не появились. Попробуй обновить страницу позже.",
+                    "Нет событий использования. Открой другое приложение, вернись и обнови статистику.",
                     13f, muted
                 )
             } else {
