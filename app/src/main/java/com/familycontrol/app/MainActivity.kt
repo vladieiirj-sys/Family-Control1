@@ -18,15 +18,15 @@ import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
 
-    private val bg = Color.rgb(15, 19, 24)
-    private val card = Color.rgb(25, 32, 40)
-    private val cardLight = Color.rgb(39, 49, 59)
-    private val white = Color.WHITE
-    private val muted = Color.rgb(166, 180, 207)
-    private val blue = Color.rgb(131, 203, 255)
-    private val purple = Color.rgb(170, 135, 255)
-    private val green = Color.rgb(112, 220, 180)
-    private val orange = Color.rgb(255, 190, 125)
+    private var bg = Color.rgb(15, 19, 24)
+    private var card = Color.rgb(25, 32, 40)
+    private var cardLight = Color.rgb(39, 49, 59)
+    private var white = Color.WHITE
+    private var muted = Color.rgb(166, 180, 207)
+    private var blue = Color.rgb(131, 203, 255)
+    private var purple = Color.rgb(170, 135, 255)
+    private var green = Color.rgb(112, 220, 180)
+    private var orange = Color.rgb(255, 190, 125)
 
     private var currentTab = "Главная"
     private var currentFolder: String? = null
@@ -112,9 +112,43 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = bg
-        window.navigationBarColor = bg
+        applyAppearance()
         if (savedInstanceState == null) showLaunchAnimation() else showMain()
+    }
+
+    private fun applyAppearance() {
+        val mode=aiPrefs.getString("appearance","dark")
+        val light=mode=="light"
+        bg=if(light) Color.rgb(245,247,251) else if(mode=="amoled") Color.BLACK else Color.rgb(15,19,24)
+        card=if(light) Color.WHITE else if(mode=="amoled") Color.rgb(12,12,12) else Color.rgb(25,32,40)
+        cardLight=if(light) Color.rgb(222,235,250) else if(mode=="amoled") Color.rgb(25,25,25) else Color.rgb(39,49,59)
+        white=if(light) Color.rgb(20,30,45) else Color.WHITE
+        muted=if(light) Color.rgb(75,90,110) else Color.rgb(166,180,207)
+        blue=if(light) Color.rgb(22,87,155) else Color.rgb(131,203,255)
+        purple=if(light) Color.rgb(105,60,170) else Color.rgb(170,135,255)
+        green=if(light) Color.rgb(0,115,75) else Color.rgb(112,220,180)
+        orange=if(light) Color.rgb(150,75,0) else Color.rgb(255,190,125)
+        window.statusBarColor=bg
+        window.navigationBarColor=bg
+        window.decorView.systemUiVisibility=(if(light) android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR else 0) or
+            (if(light && android.os.Build.VERSION.SDK_INT>=26) android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0)
+    }
+
+    private fun showAppearance() {
+        content.removeAllViews()
+        addCard(content,"Назад","Настройки","‹") { showSettings() }
+        addLabel(content,"Внешний вид",28f,white,true)
+        for ((key,label) in listOf("light" to "Светлая","dark" to "Тёмная","amoled" to "AMOLED")) {
+            addCard(content,label,if(aiPrefs.getString("appearance","dark")==key) "Выбрана" else "Применить","◇") {
+                aiPrefs.edit().putString("appearance",key).apply()
+                applyAppearance()
+                showMain()
+                showAppearance()
+            }
+        }
+        val toggle=Switch(this).apply { text="Анимации переходов"; setTextColor(white); isChecked=aiPrefs.getBoolean("ui_animations",true) }
+        content.addView(toggle)
+        toggle.setOnCheckedChangeListener { _,checked -> aiPrefs.edit().putBoolean("ui_animations",checked).apply() }
     }
 
     private fun showLaunchAnimation() {
@@ -351,7 +385,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(dp(5), dp(7), dp(5), dp(7))
-            background = shape(Color.rgb(20, 26, 33), 0)
+            background = shape(card, 0)
         }
 
         val tabs = listOf(
@@ -377,6 +411,12 @@ class MainActivity : Activity() {
                     currentFolder = null
                     renderTab()
                     updateNavigation(nav)
+                    content.animate().cancel()
+                    if(aiPrefs.getBoolean("ui_animations",true)) {
+                        content.alpha=0f
+                        content.translationY=dp(8).toFloat()
+                        content.animate().alpha(1f).translationY(0f).setDuration(180).start()
+                    } else { content.alpha=1f; content.translationY=0f }
                 }
             }
 
@@ -464,7 +504,7 @@ class MainActivity : Activity() {
         addLabel(content, "Обзор текущего устройства", 14f, muted)
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(36, 66, 87), card))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(cardLight, card))
                 .apply { cornerRadius = dp(26).toFloat() }
             setPadding(dp(22), dp(20), dp(22), dp(20))
         }
@@ -536,6 +576,7 @@ class MainActivity : Activity() {
     }
 
     private fun showModule(name: String) {
+        if(name=="Внешний вид") { showAppearance(); return }
         if (name in listOf("Расписание", "Family Sleep Guard")) { showRestSchedule(); return }
         if (name in listOf("Лимиты приложений", "Family App Lock")) { showAppLimits(); return }
         if (name == "Дневной лимит") {
