@@ -30,6 +30,7 @@ object LimitRules {
         val mode = prefs.getString("app_mode_"+pkg,"unlimited")
         if(mode == "blocked") return Reason.APP_BLOCKED
         if(resting(prefs,now)) return Reason.REST
+        if(now.timeInMillis < prefs.getLong("extra_until",0L)) return null
         if(mode == "limited" && appMillis >= prefs.getInt("app_minutes_"+pkg,60).coerceAtLeast(1)*60000L) return Reason.APP_LIMIT
         val daily = dailyMinutes(prefs,now)
         if(daily > 0 && totalMillis >= daily*60000L) return Reason.DAILY_LIMIT
