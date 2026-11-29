@@ -142,6 +142,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (aiPrefs.contains("daily_enabled")) syncTodayLimit()
+        reconcileManagedLimits()
 
         if (::content.isInitialized && currentTab == "Время" && !aiPrefs.getBoolean("child_mode",false)) {
             showScreenTime()
@@ -1141,10 +1142,31 @@ class MainActivity : Activity() {
                 aiPrefs.edit().putString("parent_salt",android.util.Base64.encodeToString(salt,2))
                     .putString("parent_hash",pinHash(value,salt)).putBoolean("child_mode",true).commit()
                 dialog.dismiss()
+                reconcileManagedLimits()
                 renderTab()
             }
         }
         dialog.show()
+    }
+
+    private fun reconcileManagedLimits() {
+        val policy = DevicePolicyBridge(this)
+        if (!policy.ready()) return
+        val previous = aiPrefs.getStringSet("managed_suspended", emptySet()).orEmpty().toSet()
+        val child = aiPrefs.getBoolean("child_mode",false)
+        val usage = if (child && hasUsageAccess()) runCatching { getTodayUsage() }.getOrNull() else null
+        val next = previous.toMutableSet()
+        val apps = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)
+            .map { it.activityInfo.packageName }.toSet() + previous
+        val totals = usage.orEmpty().associate { it.packageName to it.totalTimeInForeground }
+        val total = totals.values.sum()
+        for (pkg in apps) {
+            val eligible = policy.eligible(pkg)
+            val blocked = child && eligible && LimitRules.evaluate(aiPrefs,pkg,totals[pkg] ?: 0L,total,false) != null
+            if (blocked && pkg !in previous && policy.apply(pkg,true)) next.add(pkg)
+            if (!blocked && pkg in previous && policy.apply(pkg,false)) next.remove(pkg)
+        }
+        aiPrefs.edit().putStringSet("managed_suspended",next).apply()
     }
 
     private fun showChildMode() {
@@ -1175,6 +1197,7 @@ class MainActivity : Activity() {
                 }.getOrDefault(false)
                 if(valid) {
                     aiPrefs.edit().putBoolean("child_mode",false).remove("pin_failures").remove("pin_retry_after").apply()
+                    reconcileManagedLimits()
                     currentTab = "Настройки"
                     showMain()
                 } else {
