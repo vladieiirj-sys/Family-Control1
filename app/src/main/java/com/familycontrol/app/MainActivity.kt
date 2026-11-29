@@ -141,6 +141,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (aiPrefs.contains("daily_enabled")) syncTodayLimit()
 
         if (::content.isInitialized && currentTab == "Время") {
             showScreenTime()
@@ -519,6 +520,7 @@ class MainActivity : Activity() {
     }
 
     private fun showModule(name: String) {
+        if (name in listOf("Расписание", "Family Sleep Guard")) { showRestSchedule(); return }
         if (name == "Дневной лимит") {
             showLimitEditor()
             return
@@ -562,26 +564,90 @@ class MainActivity : Activity() {
 
     private val aiPrefs by lazy { getSharedPreferences("family_rules", MODE_PRIVATE) }
 
+    private val weekdays = listOf("Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье")
+
+    private fun chooseDuration(initial: Int, save: (Int) -> Unit) {
+        val row = LinearLayout(this).apply { gravity = Gravity.CENTER; orientation = LinearLayout.HORIZONTAL }
+        val hours = NumberPicker(this).apply { minValue = 0; maxValue = 24; value = initial.coerceIn(0,1440)/60 }
+        val minutes = NumberPicker(this).apply { minValue = 0; maxValue = 59; value = initial.coerceIn(0,1440)%60 }
+        row.addView(hours); row.addView(text("ч",16f)); row.addView(minutes); row.addView(text("мин",16f))
+        android.app.AlertDialog.Builder(this).setTitle("Продолжительность").setView(row)
+            .setNegativeButton("Отмена", null).setPositiveButton("Готово") { _, _ ->
+                save((hours.value*60+minutes.value).coerceAtMost(1440))
+            }.show()
+    }
+
     private fun showLimitEditor() {
         content.removeAllViews()
-        addCard(content, "← Назад", "Экранное время", "↩") { renderTab() }
-        addLabel(content, "Дневной лимит", 25f, white, true)
-        addLabel(content, "Лимит в минутах. 0 — не задан. Пока используется только для рекомендаций.", 14f, muted)
-        val field = EditText(this).apply {
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        addCard(content, "Назад", "Экранное время", "‹") { renderTab() }
+        addLabel(content, "Дневной лимит", 28f, white, true)
+        addLabel(content, "Настройте доступное время на каждый день", 14f, muted)
+        addLabel(content, "Пока настройки сохраняются без автоматической блокировки.", 13f, orange)
+        val enabled = Switch(this).apply {
+            text = "Дневной лимит"
             setTextColor(white)
-            setText(aiPrefs.getInt("limit_minutes", 0).toString())
+            isChecked = aiPrefs.getBoolean("daily_enabled", aiPrefs.getInt("limit_minutes",0)>0)
         }
-        content.addView(field)
-        addCard(content, "Сохранить", "Сохранить на этом телефоне", "✓") {
-            val value = field.text.toString().toIntOrNull()
-            if (value == null || value !in 0..1440) {
-                field.error = "Введите число от 0 до 1440"
-            } else {
-                aiPrefs.edit().putInt("limit_minutes", value).apply()
-                Toast.makeText(this, "Лимит сохранён", Toast.LENGTH_SHORT).show()
-                renderTab()
+        content.addView(enabled)
+        enabled.setOnCheckedChangeListener { _, checked ->
+            aiPrefs.edit().putBoolean("daily_enabled",checked).apply()
+            syncTodayLimit()
+            showLimitEditor()
+        }
+        if (!enabled.isChecked) return
+        addCard(content, "Одинаково каждый день", "Установить общий лимит", "◷") {
+            chooseDuration(aiPrefs.getInt("day_0",120)) { value ->
+                val edit = aiPrefs.edit()
+                for (i in weekdays.indices) edit.putInt("day_"+i,value)
+                edit.apply()
+                syncTodayLimit()
+                showLimitEditor()
             }
+        }
+        addLabel(content, "Расписание на неделю", 19f, white, true)
+        weekdays.forEachIndexed { i, day ->
+            val value = aiPrefs.getInt("day_"+i, aiPrefs.getInt("limit_minutes",0).takeIf { it>0 } ?: 120)
+            addCard(content, day, if(value==0) "Без лимита" else formatUsage(value*60000L), "◷") {
+                chooseDuration(value) { chosen ->
+                    aiPrefs.edit().putInt("day_"+i,chosen).apply()
+                    syncTodayLimit()
+                    showLimitEditor()
+                }
+            }
+        }
+    }
+
+    private fun syncTodayLimit() {
+        val day = (Calendar.getInstance().get(Calendar.DAY_OF_WEEK)+5)%7
+        val value = if(aiPrefs.getBoolean("daily_enabled",false)) aiPrefs.getInt("day_"+day,120) else 0
+        aiPrefs.edit().putInt("limit_minutes",value).apply()
+    }
+
+    private fun showRestSchedule() {
+        content.removeAllViews()
+        addCard(content,"Назад","Экранное время","‹") { renderTab() }
+        addLabel(content,"Время отдыха",28f,white,true)
+        addLabel(content,"Настройки расписания сохраняются локально. Блокировка пока не подключена.",14f,muted)
+        val enabled = Switch(this).apply {
+            text = "Расписание отдыха"
+            setTextColor(white)
+            isChecked = aiPrefs.getBoolean("rest_enabled",false)
+        }
+        content.addView(enabled)
+        enabled.setOnCheckedChangeListener { _, checked -> aiPrefs.edit().putBoolean("rest_enabled",checked).apply(); showRestSchedule() }
+        if(!enabled.isChecked) return
+        listOf(Triple("rest_start","Начало отдыха",21*60),Triple("rest_end","Окончание отдыха",7*60)).forEach { (key,label,default) ->
+            val value = aiPrefs.getInt(key,default)
+            addCard(content,label,String.format(java.util.Locale.ROOT,"%02d:%02d",value/60,value%60),"◷") {
+                android.app.TimePickerDialog(this,{ _, h,m ->
+                    aiPrefs.edit().putInt(key,h*60+m).apply(); showRestSchedule()
+                },value/60,value%60,true).show()
+            }
+        }
+        weekdays.forEachIndexed { i, day ->
+            val toggle = Switch(this).apply { text = day; setTextColor(white); isChecked = aiPrefs.getBoolean("rest_day_"+i,true) }
+            content.addView(toggle)
+            toggle.setOnCheckedChangeListener { _, checked -> aiPrefs.edit().putBoolean("rest_day_"+i,checked).apply() }
         }
     }
 
