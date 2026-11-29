@@ -47,7 +47,7 @@ object ManagedLimitRunner {
     }
 
 
-    fun reconcile(context: android.content.Context) {
+    @Synchronized fun reconcile(context: android.content.Context) {
         val policy = DevicePolicyBridge(context)
         if (!policy.ready()) return
         val aiPrefs = context.getSharedPreferences("family_rules",0)
