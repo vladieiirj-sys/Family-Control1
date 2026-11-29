@@ -5,10 +5,13 @@ import android.os.Bundle
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.text.InputType
 import android.view.Gravity
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 
 class MainActivity : Activity() {
 
@@ -44,7 +47,7 @@ class MainActivity : Activity() {
         if (bold) setTypeface(null, Typeface.BOLD)
     }
 
-    private fun newPage(): LinearLayout =
+    private fun newPage() =
         LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(28), dp(20), dp(28))
@@ -61,6 +64,48 @@ class MainActivity : Activity() {
         val view = makeText(value, size, color, bold)
         view.setPadding(0, dp(7), 0, dp(7))
         layout.addView(view)
+    }
+
+    private fun addInput(
+        layout: LinearLayout,
+        hintText: String,
+        type: Int
+    ): EditText {
+        val field = EditText(this).apply {
+            hint = hintText
+            setTextColor(white)
+            setHintTextColor(muted)
+            textSize = 16f
+            inputType = type
+            background = rounded(card, 14)
+            setPadding(dp(15), dp(12), dp(15), dp(12))
+            singleLine = true
+        }
+
+        val params = LinearLayout.LayoutParams(-1, -2)
+        params.setMargins(0, dp(7), 0, dp(12))
+        layout.addView(field, params)
+
+        return field
+    }
+
+    private fun addButton(
+        layout: LinearLayout,
+        label: String,
+        action: () -> Unit
+    ) {
+        val button = makeText(label, 16f, white, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = rounded(Color.rgb(64, 105, 190), 16)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action() }
+        }
+
+        val params = LinearLayout.LayoutParams(-1, -2)
+        params.setMargins(0, dp(12), 0, dp(10))
+        layout.addView(button, params)
     }
 
     private fun addCard(
@@ -94,12 +139,169 @@ class MainActivity : Activity() {
         addText(layout, title, 27f, white, true)
         addText(layout, description, 15f, muted)
 
-        addCard(layout, "📋", "Статус модуля",
-            "Начальная версия. Функции будут подключены поэтапно.") {}
+        addCard(
+            layout,
+            "📋",
+            "Статус",
+            "Этот раздел подготовлен. Подключение функций будет следующим этапом."
+        ) {}
 
-        addCard(layout, "🏠", "На главную",
-            "Вернуться в Command Center") {
+        addCard(
+            layout,
+            "🏠",
+            "На главную",
+            "Вернуться в Command Center"
+        ) {
             showHome()
+        }
+
+        setContentView(ScrollView(this).apply {
+            setBackgroundColor(bg)
+            addView(layout)
+        })
+    }
+
+    private fun showAddChild() {
+        val layout = newPage()
+
+        addText(layout, "FAMILY CONTROL", 13f, blue, true)
+        addText(layout, "Добавить ребёнка", 28f, white, true)
+        addText(
+            layout,
+            "Создай профиль ребёнка для подключения его телефона к семейной системе.",
+            15f,
+            muted
+        )
+
+        addText(layout, "Имя ребёнка", 14f, white, true)
+
+        val nameInput = addInput(
+            layout,
+            "Например, Алексей",
+            InputType.TYPE_CLASS_TEXT or
+                InputType.TYPE_TEXT_FLAG_CAP_WORDS
+        )
+
+        addText(layout, "Возраст", 14f, white, true)
+
+        val ageInput = addInput(
+            layout,
+            "Укажи возраст",
+            InputType.TYPE_CLASS_NUMBER
+        )
+
+        addText(
+            layout,
+            "СПОСОБ ПОДКЛЮЧЕНИЯ",
+            13f,
+            blue,
+            true
+        )
+
+        addCard(
+            layout,
+            "🔳",
+            "Подключить по QR-коду",
+            "Подготовка приглашения для детского телефона"
+        ) {
+            Toast.makeText(
+                this,
+                "Сначала заполни данные ребёнка",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+
+        addCard(
+            layout,
+            "🔑",
+            "Подключить по временному коду",
+            "Подготовка одноразового приглашения"
+        ) {
+            Toast.makeText(
+                this,
+                "Сначала заполни данные ребёнка",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+
+        addButton(layout, "Продолжить") {
+            val name = nameInput.text.toString().trim()
+            val age = ageInput.text.toString().toIntOrNull()
+
+            if (name.isEmpty()) {
+                nameInput.error = "Введи имя ребёнка"
+                return@addButton
+            }
+
+            if (age == null || age !in 1..18) {
+                ageInput.error = "Укажи возраст от 1 до 18"
+                return@addButton
+            }
+
+            showConnectionOptions(name, age)
+        }
+
+        addCard(
+            layout,
+            "🏠",
+            "На главную",
+            "Вернуться в Command Center"
+        ) {
+            showHome()
+        }
+
+        setContentView(ScrollView(this).apply {
+            setBackgroundColor(bg)
+            addView(layout)
+        })
+    }
+
+    private fun showConnectionOptions(name: String, age: Int) {
+        val layout = newPage()
+
+        addText(layout, "FAMILY CONTROL", 13f, blue, true)
+        addText(layout, "Профиль ребёнка", 27f, white, true)
+        addText(layout, "Имя: $name", 17f, white, true)
+        addText(layout, "Возраст: $age", 15f, muted)
+
+        addText(
+            layout,
+            "Выбери способ подключения детского устройства.",
+            15f,
+            muted
+        )
+
+        addCard(
+            layout,
+            "🔳",
+            "QR-код",
+            "Подключение с помощью камеры детского телефона"
+        ) {
+            showPage(
+                "Подключение по QR",
+                "Следующий этап — создание настоящего защищённого QR-приглашения через Family Cloud."
+            )
+        }
+
+        addCard(
+            layout,
+            "🔑",
+            "Временный код",
+            "Подключение с помощью кода приглашения"
+        ) {
+            showPage(
+                "Временный код",
+                "Следующий этап — создание одноразового кода на сервере Family Cloud."
+            )
+        }
+
+        addCard(
+            layout,
+            "⬅️",
+            "Назад",
+            "Вернуться к заполнению профиля"
+        ) {
+            showAddChild()
         }
 
         setContentView(ScrollView(this).apply {
@@ -112,8 +314,13 @@ class MainActivity : Activity() {
         val layout = newPage()
 
         addText(layout, "🛡 FAMILY CONTROL", 26f, white, true)
-        addText(layout, "COMMAND CENTER  •  VERSION 1.0",
-            12f, blue, true)
+        addText(
+            layout,
+            "COMMAND CENTER  •  VERSION 1.0",
+            12f,
+            blue,
+            true
+        )
 
         val welcome = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -125,89 +332,124 @@ class MainActivity : Activity() {
             makeText("Семейный командный центр", 21f, white, true)
         )
         welcome.addView(
-            makeText("Единое управление безопасностью семьи",
-                13f, muted)
+            makeText(
+                "Единое управление безопасностью семьи",
+                13f,
+                muted
+            )
         )
 
         val welcomeParams = LinearLayout.LayoutParams(-1, -2)
         welcomeParams.setMargins(0, dp(20), 0, dp(16))
         layout.addView(welcome, welcomeParams)
 
-        addText(layout, "ОБЩИЙ СТАТУС", 13f, blue, true)
-
-        addCard(layout, "📱", "Устройства семьи",
-            "Управление Parent и Child устройствами") {
-            showPage("Устройства семьи",
-                "Подключение устройств появится после настройки Family Cloud.")
-        }
-
-        addCard(layout, "🤖", "Family AI Guardian",
-            "Помощник и контроль выполнения правил") {
-            showPage("Family AI Guardian",
-                "Настройка полномочий и возможностей AI.")
+        addCard(
+            layout,
+            "👦",
+            "Добавить ребёнка",
+            "Создать профиль и подключить детский телефон"
+        ) {
+            showAddChild()
         }
 
         addText(layout, "СИСТЕМА ЗАЩИТЫ", 13f, blue, true)
 
-        addCard(layout, "🛡", "Family System Guard",
-            "Защита настроек устройства") {
-            showPage("Family System Guard",
-                "Настройки защиты и обнаружение изменений.")
+        addCard(
+            layout,
+            "🤖",
+            "Family AI Guardian",
+            "Помощник и контроль выполнения правил"
+        ) {
+            showPage("Family AI Guardian", "Настройка полномочий AI.")
         }
 
-        addCard(layout, "🔞", "Family Content Shield",
-            "Фильтрация нежелательного содержимого") {
-            showPage("Family Content Shield",
-                "Настройка семейных фильтров.")
+        addCard(
+            layout,
+            "🛡",
+            "Family System Guard",
+            "Защита настроек устройства"
+        ) {
+            showPage("Family System Guard", "Настройки защиты устройства.")
         }
 
-        addCard(layout, "🔒", "Family App Lock",
-            "Правила доступа к приложениям") {
-            showPage("Family App Lock",
-                "Настройка расписаний и ограничений.")
+        addCard(
+            layout,
+            "🔞",
+            "Family Content Shield",
+            "Фильтрация нежелательного содержимого"
+        ) {
+            showPage("Family Content Shield", "Настройка семейных фильтров.")
         }
 
-        addCard(layout, "📍", "Family GeoSafe",
-            "Геозоны и безопасность маршрутов") {
-            showPage("Family GeoSafe",
-                "Настройка геозон с необходимыми разрешениями.")
+        addCard(
+            layout,
+            "🔒",
+            "Family App Lock",
+            "Правила доступа к приложениям"
+        ) {
+            showPage("Family App Lock", "Настройка ограничений.")
         }
 
-        addCard(layout, "🆘", "Family SOS Center",
-            "Экстренная помощь") {
-            showPage("Family SOS Center",
-                "Экстренные контакты и помощь.")
+        addCard(
+            layout,
+            "📍",
+            "Family GeoSafe",
+            "Геозоны и безопасность маршрутов"
+        ) {
+            showPage("Family GeoSafe", "Настройка геозон.")
         }
 
-        addText(layout, "МОНИТОРИНГ И УПРАВЛЕНИЕ",
-            13f, blue, true)
-
-        addCard(layout, "📊", "Family Activity Monitor",
-            "Статистика активности устройств") {
-            showPage("Family Activity Monitor",
-                "История событий и статистика.")
+        addCard(
+            layout,
+            "🆘",
+            "Family SOS Center",
+            "Экстренная помощь"
+        ) {
+            showPage("Family SOS Center", "Экстренные контакты и помощь.")
         }
 
-        addCard(layout, "🔔", "Family Notification Center",
-            "Системные уведомления") {
-            showPage("Family Notification Center",
-                "Уведомления для родителя.")
+        addText(layout, "МОНИТОРИНГ И УПРАВЛЕНИЕ", 13f, blue, true)
+
+        addCard(
+            layout,
+            "📊",
+            "Family Activity Monitor",
+            "Статистика активности устройств"
+        ) {
+            showPage("Family Activity Monitor", "История событий и статистика.")
         }
 
-        addCard(layout, "📋", "Family Audit Center",
-            "Журнал действий и решений AI") {
-            showPage("Family Audit Center",
-                "История действий системы.")
+        addCard(
+            layout,
+            "🔔",
+            "Family Notification Center",
+            "Системные уведомления"
+        ) {
+            showPage("Family Notification Center", "Уведомления для родителя.")
         }
 
-        addCard(layout, "👕", "Family Dress Guard",
-            "Правила одежды и добровольные видеоотчёты") {
-            showPage("Family Dress Guard",
-                "Настройка прозрачных проверок по правилам родителя.")
+        addCard(
+            layout,
+            "📋",
+            "Family Audit Center",
+            "Журнал действий и решений AI"
+        ) {
+            showPage("Family Audit Center", "История действий системы.")
         }
 
-        addText(layout, "FAMILY CONTROL 1.0",
-            11f, muted)
+        addCard(
+            layout,
+            "👕",
+            "Family Dress Guard",
+            "Правила одежды и видеоотчёты"
+        ) {
+            showPage(
+                "Family Dress Guard",
+                "Настройка прозрачных проверок по правилам родителя."
+            )
+        }
+
+        addText(layout, "FAMILY CONTROL 1.0", 11f, muted)
 
         setContentView(ScrollView(this).apply {
             setBackgroundColor(bg)
