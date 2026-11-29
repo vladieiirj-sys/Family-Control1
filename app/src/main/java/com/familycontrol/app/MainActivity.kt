@@ -143,7 +143,7 @@ class MainActivity : Activity() {
         super.onResume()
         if (aiPrefs.contains("daily_enabled")) syncTodayLimit()
 
-        if (::content.isInitialized && currentTab == "Время") {
+        if (::content.isInitialized && currentTab == "Время" && !aiPrefs.getBoolean("child_mode",false)) {
             showScreenTime()
         }
     }
@@ -431,6 +431,7 @@ class MainActivity : Activity() {
     }
 
     private fun renderTab() {
+        if (aiPrefs.getBoolean("child_mode", false)) { showChildMode(); return }
         content.removeAllViews()
 
         when (currentTab) {
@@ -1086,6 +1087,7 @@ class MainActivity : Activity() {
     }
 
     private fun showSettings() {
+        addCard(content, "Режим устройства", "Настроить детский режим и PIN", "◇") { setupChildMode() }
         addLabel(content, "FAMILY CONTROL", 12f, blue, true)
         addLabel(content, "Настройки", 27f, white, true)
 
@@ -1112,6 +1114,76 @@ class MainActivity : Activity() {
                 showSettingsGroup(item.first)
             }
         }
+    }
+
+    private fun pinHash(pin: String, salt: ByteArray): String {
+        val spec = javax.crypto.spec.PBEKeySpec(pin.toCharArray(), salt, 120000, 256)
+        return try {
+            val algorithm = if (android.os.Build.VERSION.SDK_INT >= 26) "PBKDF2WithHmacSHA256" else "PBKDF2WithHmacSHA1"
+            android.util.Base64.encodeToString(javax.crypto.SecretKeyFactory.getInstance(algorithm).generateSecret(spec).encoded, android.util.Base64.NO_WRAP)
+        } finally { spec.clearPassword() }
+    }
+
+    private fun setupChildMode() {
+        val pin = EditText(this).apply { hint = "PIN (6–12 цифр)"; inputType = 18 }
+        val confirm = EditText(this).apply { hint = "Повторите PIN"; inputType = 18 }
+        val fields = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(pin); addView(confirm) }
+        val dialog = android.app.AlertDialog.Builder(this).setTitle("Включить детский режим")
+            .setMessage("PIN защищает настройки внутри Family Control. Это не системная блокировка Android.")
+            .setView(fields).setNegativeButton("Отмена",null).setPositiveButton("Включить",null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(-1).setOnClickListener {
+                val value = pin.text.toString()
+                if (!value.matches(Regex("[0-9]{6,12}")) || value != confirm.text.toString()) {
+                    confirm.error = "Введите одинаковый PIN из 6–12 цифр"
+                    return@setOnClickListener
+                }
+                val salt = ByteArray(16).apply { java.security.SecureRandom().nextBytes(this) }
+                aiPrefs.edit().putString("parent_salt",android.util.Base64.encodeToString(salt,2))
+                    .putString("parent_hash",pinHash(value,salt)).putBoolean("child_mode",true).commit()
+                dialog.dismiss()
+                renderTab()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showChildMode() {
+        content.removeAllViews()
+        addLabel(content,"Детский режим",28f,white,true)
+        addLabel(content,"Настройки ограничений доступны родителю. Системная блокировка пока не включена.",14f,muted)
+        val usage = if (hasUsageAccess()) runCatching { getTodayUsage().orEmpty().sumOf { it.totalTimeInForeground } }.getOrNull() else null
+        addLabel(content,"Сегодня: "+(usage?.let { formatUsage(it) } ?: "Нет данных"),22f,blue,true)
+        val limit = aiPrefs.getInt("limit_minutes",0)
+        addLabel(content,if(limit>0) "Дневной лимит: "+formatUsage(limit*60000L) else "Дневной лимит не задан")
+        addCard(content,"Родительский режим","Вход по PIN","◇") { unlockParentMode() }
+    }
+
+    private fun unlockParentMode() {
+        if (System.currentTimeMillis() < aiPrefs.getLong("pin_retry_after",0L)) {
+            Toast.makeText(this,"Повторите попытку через минуту",Toast.LENGTH_SHORT).show()
+            return
+        }
+        val pin = EditText(this).apply { hint = "PIN родителя"; inputType = 18 }
+        android.app.AlertDialog.Builder(this).setTitle("Родительский режим").setView(pin)
+            .setNegativeButton("Отмена",null).setPositiveButton("Войти") { _,_ ->
+                val valid = runCatching {
+                    val salt = android.util.Base64.decode(aiPrefs.getString("parent_salt",""),2)
+                    val expected = aiPrefs.getString("parent_hash","").orEmpty()
+                    java.security.MessageDigest.isEqual(pinHash(pin.text.toString(),salt).toByteArray(),expected.toByteArray())
+                }.getOrDefault(false)
+                if(valid) {
+                    aiPrefs.edit().putBoolean("child_mode",false).remove("pin_failures").remove("pin_retry_after").apply()
+                    currentTab = "Настройки"
+                    showMain()
+                } else {
+                    val failures = aiPrefs.getInt("pin_failures",0)+1
+                    val edit = aiPrefs.edit().putInt("pin_failures",failures)
+                    if(failures>=5) edit.putLong("pin_retry_after",System.currentTimeMillis()+60000L).putInt("pin_failures",0)
+                    edit.apply()
+                    Toast.makeText(this,"Неверный PIN",Toast.LENGTH_SHORT).show()
+                }
+            }.show()
     }
 
     private fun showSettingsGroup(name: String) {
