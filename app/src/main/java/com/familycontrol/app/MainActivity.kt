@@ -1192,7 +1192,42 @@ class MainActivity : Activity() {
                     showChildMode()
                 }.setNegativeButton("Отмена",null).show()
         }
+        if (usage != null && limit > 0 && usage >= limit*60000L) addLabel(content,"Доступное время закончилось",22f,orange,true)
+        val extra = aiPrefs.getLong("extra_until",0L)-System.currentTimeMillis()
+        if(extra>0) addLabel(content,"Дополнительное время: "+formatUsage(extra),18f,green,true)
+        addCard(content,"Дополнительное время","Запросить у родителя","◷") { requestExtraTime() }
         addCard(content,"Родительский режим","Вход по PIN","◇") { unlockParentMode() }
+    }
+
+    private fun requestExtraTime() {
+        val choices = intArrayOf(5,15,30,60)
+        android.app.AlertDialog.Builder(this).setTitle("Сколько времени нужно?")
+            .setItems(choices.map { "$it мин" }.toTypedArray()) { _, index ->
+                if (System.currentTimeMillis() < aiPrefs.getLong("pin_retry_after",0L)) {
+                    Toast.makeText(this,"Повторите попытку позже",Toast.LENGTH_SHORT).show()
+                    return@setItems
+                }
+                val pin = EditText(this).apply { hint = "PIN родителя"; inputType = 18 }
+                android.app.AlertDialog.Builder(this).setTitle("Подтвердить дополнительные "+choices[index]+" мин")
+                    .setView(pin).setNegativeButton("Отмена",null).setPositiveButton("Разрешить") { _,_ ->
+                        val valid = runCatching {
+                            val salt = android.util.Base64.decode(aiPrefs.getString("parent_salt",""),2)
+                            java.security.MessageDigest.isEqual(pinHash(pin.text.toString(),salt).toByteArray(),aiPrefs.getString("parent_hash","").orEmpty().toByteArray())
+                        }.getOrDefault(false)
+                        if (valid) {
+                            aiPrefs.edit().putLong("extra_until",System.currentTimeMillis()+choices[index]*60000L)
+                                .remove("pin_failures").remove("pin_retry_after").apply()
+                            reconcileManagedLimits()
+                            showChildMode()
+                        } else {
+                            val failures = aiPrefs.getInt("pin_failures",0)+1
+                            val edit = aiPrefs.edit().putInt("pin_failures",failures)
+                            if(failures>=5) edit.putLong("pin_retry_after",System.currentTimeMillis()+60000L).putInt("pin_failures",0)
+                            edit.apply()
+                            Toast.makeText(this,"Неверный PIN",Toast.LENGTH_SHORT).show()
+                        }
+                    }.show()
+            }.setNegativeButton("Отмена",null).show()
     }
 
     private fun unlockParentMode() {
