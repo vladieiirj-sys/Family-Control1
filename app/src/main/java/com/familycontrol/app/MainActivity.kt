@@ -1275,6 +1275,11 @@ class MainActivity : Activity() {
     private fun showChildMode() {
         content.removeAllViews()
         addLabel(content,"Детский режим",28f,white,true)
+        addLabel(content,if(LimitRules.schoolActive(aiPrefs)) "Школьный режим активен" else "Школьный режим не активен",15f,blue,true)
+        addCard(content,"SOS — экстренный вызов","Открыть телефон для вызова 112","!") {
+            try { startActivity(Intent(Intent.ACTION_DIAL,android.net.Uri.parse("tel:112"))) }
+            catch(e: Exception) { Toast.makeText(this,"Откройте системный телефон или экран экстренного вызова",Toast.LENGTH_LONG).show() }
+        }
         addLabel(content,"Настройки ограничений доступны родителю. Системная блокировка пока не включена.",14f,muted)
         val usage = if (hasUsageAccess()) runCatching { getTodayUsage().orEmpty().sumOf { it.totalTimeInForeground } }.getOrNull() else null
         addLabel(content,"Сегодня: "+(usage?.let { formatUsage(it) } ?: "Нет данных"),22f,blue,true)
