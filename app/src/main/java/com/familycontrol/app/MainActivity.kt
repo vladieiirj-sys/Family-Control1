@@ -79,7 +79,7 @@ class MainActivity : Activity() {
             inputType = type
             background = rounded(card, 14)
             setPadding(dp(15), dp(12), dp(15), dp(12))
-            singleLine = true
+            setSingleLine(true)
         }
 
         val params = LinearLayout.LayoutParams(-1, -2)
