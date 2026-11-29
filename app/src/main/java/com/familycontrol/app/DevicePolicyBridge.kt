@@ -18,7 +18,7 @@ class DevicePolicyBridge(private val context: Context) {
             val system = info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
             val dialers = context.packageManager.queryIntentActivities(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:112")),0)
             val telecom = context.getSystemService(Context.TELECOM_SERVICE) as android.telecom.TelecomManager
-            !system && pkg != telecom.defaultDialerPackage && dialers.none { it.activityInfo.packageName == pkg } &&
+            return@runCatching !system && pkg != telecom.defaultDialerPackage && dialers.none { it.activityInfo.packageName == pkg } &&
                 context.packageManager.getLaunchIntentForPackage(pkg) != null
         }.getOrDefault(false)
     }
