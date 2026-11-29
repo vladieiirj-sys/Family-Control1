@@ -1,26 +1,22 @@
-plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-}
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-android {
-    namespace = "com.familycontrol.app"
-    compileSdk = 35
+    <application
+        android:allowBackup="false"
+        android:label="Family Control"
+        android:theme="@android:style/Theme.Material.NoActionBar">
 
-    defaultConfig {
-        applicationId = "com.familycontrol.app"
-        minSdk = 23
-        targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
-    }
+        <activity
+            android:name="com.familycontrol.app.MainActivity"
+            android:exported="true">
 
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-}
+        </activity>
+
+    </application>
+
+</manifest>
