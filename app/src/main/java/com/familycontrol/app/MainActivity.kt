@@ -1,4 +1,3 @@
-
 package com.familycontrol.app
 
 import android.app.Activity
