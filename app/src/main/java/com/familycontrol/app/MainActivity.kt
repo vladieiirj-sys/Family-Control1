@@ -964,6 +964,7 @@ class MainActivity : Activity() {
         addLabel(content, "Локальный помощник • анализ по правилам • экспериментальная языковая модель", 13f, purple)
         addLabel(content, "Анализируется только текущий телефон. Данные не отправляются в облако.", 13f, muted)
         addCard(content, "Чат Family AI", "Локальные ответы по правилам", "💬") { showAiChat() }
+        if(name=="Family AI Guardian") for(module in listOf("Family AI Reasoning","Family AI Coach","Family AI Recommendations","Family AI Reports")) addCard(content,module,"Локальный анализ","✦") { showFamilyAi(module) }
         when (name) {
             "Family AI Authority", "Разрешённые действия", "Запрещённые действия", "Автономные полномочия" -> {
                 addLabel(content, "Разрешено: читать доступную статистику и предлагать рекомендации.", 15f)
@@ -1009,13 +1010,20 @@ class MainActivity : Activity() {
                     Toast.makeText(this, "Недостаточно данных для анализа", Toast.LENGTH_LONG).show()
                 } else {
                     val total = usage.sumOf { it.totalTimeInForeground }
-                    val limit = aiPrefs.getInt("limit_minutes", 0)
+                    val limit = LimitRules.dailyMinutes(aiPrefs)
                     val recommendation = when {
                         limit == 0 -> "Обсудите семейный распорядок и при необходимости задайте дневной лимит."
                         total >= limit * 60000L -> "Оценка времени достигла заданного лимита. Обсудите отдых и планы; автоматических ограничений нет."
                         else -> "Оценка времени ниже заданного лимита. Учитывайте учебные задачи и регулярные перерывы."
                     }
-                    val report = "Оценка суммарного времени: " + formatUsage(total) +
+                    val remaining = if(limit>0) (limit*60000L-total).coerceAtLeast(0L) else null
+                    val details = when(name) {
+                        "Family AI Reasoning" -> "Основание: суммарная оценка Android сопоставляется с дневным лимитом. Остаток: "+(remaining?.let { formatUsage(it) } ?: "лимит не задан")
+                        "Family AI Coach" -> "План: согласовать учебные задачи, время отдыха и регулярные перерывы. Изменения правил только по решению родителя."
+                        "Family AI Recommendations" -> "Предложения: проверить расписание и разрешённые учебные приложения. Не делать выводы о содержании занятий по одному времени использования."
+                        else -> "Приложения:\n"+usage.take(5).joinToString("\n") { getAppLabel(it.packageName)+": "+formatUsage(it.totalTimeInForeground) }
+                    }
+                    val report = details+"\n\nОценка суммарного времени: " + formatUsage(total) +
                         "\nСамое используемое приложение: " + getAppLabel(usage.first().packageName) +
                         "\nРекомендация: " + recommendation +
                         "\nСтатистика приблизительная. Это не оценка поведения ребёнка."
