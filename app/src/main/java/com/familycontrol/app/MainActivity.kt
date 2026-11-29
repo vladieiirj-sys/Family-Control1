@@ -767,11 +767,18 @@ class MainActivity : Activity() {
         addCard(content, "Отправить", "Получить локальный ответ", "💬") {
             val question = field.text.toString().trim()
             if (question.isNotEmpty()) {
-                val intent = try { NeuralIntent(this).classify(question) } catch (e: Exception) { "unavailable" }
+                val normalized = question.lowercase(java.util.Locale.ROOT).trim().trimEnd('?', '.', '!')
+                val previous = aiPrefs.getString("ai_last_topic","").orEmpty()
+                val fresh = System.currentTimeMillis()-aiPrefs.getLong("ai_topic_at",0L) in 0L..1800000L
+                val followUp = normalized in setOf("а сколько", "а сегодня", "сколько именно", "повтори", "а сейчас", "подробнее")
+                val intent = if (followUp && fresh && previous in setOf("usage","limit","report","authority")) previous
+                    else try { NeuralIntent(this).classify(question) } catch (e: Exception) { "unavailable" }
                 val answer = when {
                     intent == "limit" -> {
-                        val limit = aiPrefs.getInt("limit_minutes", 0)
-                        if (limit == 0) "Дневной лимит не задан." else "Сохранённый лимит: " + limit + " мин. Автоматическая блокировка не реализована."
+                        val limit = LimitRules.dailyMinutes(aiPrefs)
+                        val usage = if (hasUsageAccess()) runCatching { getTodayUsage()?.sumOf { it.totalTimeInForeground } }.getOrNull() else null
+                        if (limit == 0) "Дневной лимит не задан." else "Лимит сегодня: " + formatUsage(limit*60000L) +
+                            (usage?.let { ". Осталось примерно: "+formatUsage((limit*60000L-it).coerceAtLeast(0L)) } ?: ". Статистика недоступна.")
                     }
                     intent == "usage" -> {
                         val usage = if (hasUsageAccess()) try { getTodayUsage() } catch (e: RuntimeException) { null } else null
@@ -784,7 +791,10 @@ class MainActivity : Activity() {
                     else -> "Не уверен, что понял вопрос. Спросите о времени, лимите, отчётах или полномочиях."
                 }
                 val next = (history + "\n\nВы: " + question + "\nFamily AI: " + answer).takeLast(12000)
-                aiPrefs.edit().putString("chat_history", next).apply()
+                val edit = aiPrefs.edit().putString("chat_history", next)
+                if (intent in setOf("usage","limit","report","authority")) edit.putString("ai_last_topic",intent).putLong("ai_topic_at",System.currentTimeMillis())
+                else edit.remove("ai_last_topic").remove("ai_topic_at")
+                edit.apply()
                 showAiChat()
             }
         }
@@ -810,7 +820,7 @@ class MainActivity : Activity() {
             android.app.AlertDialog.Builder(this).setMessage("Удалить историю чата?")
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Удалить") { _, _ ->
-                    aiPrefs.edit().remove("chat_history").apply()
+                    aiPrefs.edit().remove("chat_history").remove("ai_last_topic").remove("ai_topic_at").apply()
                     showAiChat()
                 }.show()
         }
