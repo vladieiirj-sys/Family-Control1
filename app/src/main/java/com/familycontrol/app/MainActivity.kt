@@ -1,13 +1,20 @@
-
 package com.familycontrol.app
 
 import android.app.Activity
+import android.app.AppOpsManager
+import android.app.usage.UsageStats
+import android.app.usage.UsageStatsManager
 import android.os.Bundle
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.content.Intent
+import android.os.Process
+import android.provider.Settings
 import android.widget.*
+import java.util.Calendar
+import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
 
@@ -23,6 +30,7 @@ class MainActivity : Activity() {
 
     private var currentTab = "Контроль"
     private var currentFolder: String? = null
+
     private lateinit var root: LinearLayout
     private lateinit var content: LinearLayout
 
@@ -107,6 +115,14 @@ class MainActivity : Activity() {
         showMain()
     }
 
+    override fun onResume() {
+        super.onResume()
+
+        if (::content.isInitialized && currentTab == "Экранное время") {
+            showScreenTime()
+        }
+    }
+
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
 
@@ -175,6 +191,7 @@ class MainActivity : Activity() {
 
         labels.addView(text(title, 15f, white, true))
         labels.addView(text(subtitle, 11f, muted))
+
         box.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
         box.addView(text("›", 27f, muted))
 
@@ -238,17 +255,11 @@ class MainActivity : Activity() {
             }
 
             val first = items[index]
-            addTile(
-                row, first.first, "Открыть",
-                first.second, accent, first.third
-            )
+            addTile(row, first.first, "Открыть", first.second, accent, first.third)
 
             if (index + 1 < items.size) {
                 val second = items[index + 1]
-                addTile(
-                    row, second.first, "Открыть",
-                    second.second, accent, second.third
-                )
+                addTile(row, second.first, "Открыть", second.second, accent, second.third)
             } else {
                 row.addView(
                     LinearLayout(this),
@@ -276,10 +287,7 @@ class MainActivity : Activity() {
             addView(content)
         }
 
-        root.addView(
-            scroll,
-            LinearLayout.LayoutParams(-1, 0, 1f)
-        )
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -312,27 +320,16 @@ class MainActivity : Activity() {
             }
 
             item.addView(
-                text(
-                    tab.first,
-                    19f,
-                    if (selected) blue else muted,
-                    selected
-                ).apply { gravity = Gravity.CENTER }
+                text(tab.first, 19f, if (selected) blue else muted, selected)
+                    .apply { gravity = Gravity.CENTER }
             )
 
             item.addView(
-                text(
-                    tab.second,
-                    10f,
-                    if (selected) blue else muted,
-                    selected
-                ).apply { gravity = Gravity.CENTER }
+                text(tab.second, 10f, if (selected) blue else muted, selected)
+                    .apply { gravity = Gravity.CENTER }
             )
 
-            nav.addView(
-                item,
-                LinearLayout.LayoutParams(0, -2, 1f)
-            )
+            nav.addView(item, LinearLayout.LayoutParams(0, -2, 1f))
         }
 
         root.addView(nav)
@@ -366,18 +363,13 @@ class MainActivity : Activity() {
             }
 
             item.addView(
-                text(
-                    tab.first, 19f,
-                    if (selected) blue else muted
-                ).apply { gravity = Gravity.CENTER }
+                text(tab.first, 19f, if (selected) blue else muted)
+                    .apply { gravity = Gravity.CENTER }
             )
 
             item.addView(
-                text(
-                    tab.second, 10f,
-                    if (selected) blue else muted,
-                    selected
-                ).apply { gravity = Gravity.CENTER }
+                text(tab.second, 10f, if (selected) blue else muted, selected)
+                    .apply { gravity = Gravity.CENTER }
             )
 
             nav.addView(item, LinearLayout.LayoutParams(0, -2, 1f))
@@ -411,12 +403,7 @@ class MainActivity : Activity() {
     }
 
     private fun showFolders() {
-        addCard(
-            content,
-            "Центр защиты",
-            "Общий статус системы",
-            "🛡"
-        ) {
+        addCard(content, "Центр защиты", "Общий статус системы", "🛡") {
             showModule("Центр защиты")
         }
 
@@ -435,22 +422,13 @@ class MainActivity : Activity() {
     private fun showFolder(name: String) {
         val folder = folders.firstOrNull { it.name == name } ?: return
 
-        addCard(
-            content,
-            "← Назад к папкам",
-            "Вернуться к разделу «Контроль»",
-            "↩"
-        ) {
+        addCard(content, "← Назад к папкам", "Вернуться к разделу «Контроль»", "↩") {
             currentFolder = null
             renderTab()
         }
 
         addLabel(content, folder.name, 25f, white, true)
-        addLabel(
-            content,
-            "${folder.modules.size} инструментов",
-            13f, muted
-        )
+        addLabel(content, "${folder.modules.size} инструментов", 13f, muted)
 
         val moduleTiles = folder.modules.map { module ->
             Triple(module.first, module.second, {
@@ -465,12 +443,8 @@ class MainActivity : Activity() {
         content.removeAllViews()
 
         addLabel(content, "FAMILY CONTROL", 12f, blue, true)
-        addCard(
-            content,
-            "← Назад",
-            "Вернуться к предыдущему экрану",
-            "↩"
-        ) {
+
+        addCard(content, "← Назад", "Вернуться к предыдущему экрану", "↩") {
             renderTab()
         }
 
@@ -499,14 +473,135 @@ class MainActivity : Activity() {
         ) {}
     }
 
+    // СТАТИСТИКА ИСПОЛЬЗОВАНИЯ
+
+    private fun hasUsageAccess(): Boolean {
+        val appOps = getSystemService(APP_OPS_SERVICE) as AppOpsManager
+
+        return appOps.checkOpNoThrow(
+            AppOpsManager.OPSTR_GET_USAGE_STATS,
+            Process.myUid(),
+            packageName
+        ) == AppOpsManager.MODE_ALLOWED
+    }
+
+    private fun openUsageAccessSettings() {
+        startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+    }
+
+    private fun formatUsage(milliseconds: Long): String {
+        val minutes = TimeUnit.MILLISECONDS.toMinutes(milliseconds)
+        val hours = minutes / 60
+        val remainingMinutes = minutes % 60
+
+        return if (hours > 0) {
+            "${hours} ч ${remainingMinutes} мин"
+        } else {
+            "${remainingMinutes} мин"
+        }
+    }
+
+    private fun getTodayUsage(): List<UsageStats> {
+        val manager = getSystemService(USAGE_STATS_SERVICE)
+                as UsageStatsManager
+
+        val calendar = Calendar.getInstance()
+        calendar.set(Calendar.HOUR_OF_DAY, 0)
+        calendar.set(Calendar.MINUTE, 0)
+        calendar.set(Calendar.SECOND, 0)
+        calendar.set(Calendar.MILLISECOND, 0)
+
+        return manager.queryUsageStats(
+            UsageStatsManager.INTERVAL_DAILY,
+            calendar.timeInMillis,
+            System.currentTimeMillis()
+        ).filter {
+            it.totalTimeInForeground > 0
+        }.sortedByDescending {
+            it.totalTimeInForeground
+        }
+    }
+
+    private fun getAppLabel(packageName: String): String {
+        return try {
+            val info = packageManager.getApplicationInfo(packageName, 0)
+            packageManager.getApplicationLabel(info).toString()
+        } catch (e: Exception) {
+            packageName
+        }
+    }
+
     private fun showScreenTime() {
+        content.removeAllViews()
+
         addLabel(content, "FAMILY CONTROL", 12f, blue, true)
         addLabel(content, "Экранное время", 27f, white, true)
         addLabel(
             content,
-            "Настройки времени использования устройства",
+            "Статистика использования устройства за сегодня",
             13f, muted
         )
+
+        if (!hasUsageAccess()) {
+            addCard(
+                content,
+                "Подключить статистику",
+                "Разреши доступ к статистике использования",
+                "🔑"
+            ) {
+                openUsageAccessSettings()
+            }
+
+            addLabel(
+                content,
+                "В настройках Android найди Family Control и включи разрешение «Доступ к статистике использования». Затем вернись в приложение.",
+                13f, muted
+            )
+        } else {
+            val usage = getTodayUsage()
+            val total = usage.sumOf { it.totalTimeInForeground }
+
+            addCard(
+                content,
+                "Общее время сегодня",
+                formatUsage(total),
+                "⏱"
+            ) {}
+
+            addLabel(
+                content,
+                "ЧАЩЕ ИСПОЛЬЗУЕМЫЕ ПРИЛОЖЕНИЯ",
+                13f, blue, true
+            )
+
+            if (usage.isEmpty()) {
+                addLabel(
+                    content,
+                    "Данные пока не появились. Попробуй обновить страницу позже.",
+                    13f, muted
+                )
+            } else {
+                usage.take(10).forEach { item ->
+                    addCard(
+                        content,
+                        getAppLabel(item.packageName),
+                        formatUsage(item.totalTimeInForeground),
+                        "📱"
+                    ) {}
+                }
+            }
+
+            addCard(
+                content,
+                "Обновить статистику",
+                "Повторно получить данные Android",
+                "🔄"
+            ) {
+                showScreenTime()
+            }
+        }
+
+        addLabel(content, "НАСТРОЙКИ КОНТРОЛЯ", 13f, blue, true)
 
         addCard(
             content,
@@ -517,21 +612,11 @@ class MainActivity : Activity() {
             showModule("Дневной лимит")
         }
 
-        addCard(
-            content,
-            "Перерывы",
-            "Напоминания об отдыхе",
-            "☕"
-        ) {
+        addCard(content, "Перерывы", "Напоминания об отдыхе", "☕") {
             showModule("Перерывы")
         }
 
-        addCard(
-            content,
-            "Расписание",
-            "Правила по дням недели",
-            "📅"
-        ) {
+        addCard(content, "Расписание", "Правила по дням недели", "📅") {
             showModule("Расписание")
         }
 
@@ -595,12 +680,7 @@ class MainActivity : Activity() {
     private fun showSettingsGroup(name: String) {
         content.removeAllViews()
 
-        addCard(
-            content,
-            "← Назад",
-            "Вернуться к настройкам",
-            "↩"
-        ) {
+        addCard(content, "← Назад", "Вернуться к настройкам", "↩") {
             showSettings()
         }
 
