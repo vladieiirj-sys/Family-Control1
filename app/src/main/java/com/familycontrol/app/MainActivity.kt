@@ -714,10 +714,44 @@ class MainActivity : Activity() {
         aiPrefs.edit().putInt("limit_minutes",value).apply()
     }
 
+    private fun showSchoolMode() {
+        if (aiPrefs.getBoolean("child_mode",false)) { showChildMode(); return }
+        content.removeAllViews()
+        addCard(content,"Назад","Экранное время","‹") { renderTab() }
+        addLabel(content,"Школьный режим",28f,white,true)
+        addLabel(content,"Ограничиваются только приложения, поддерживаемые Android Device Policy. Системные приложения и звонки остаются доступны.",14f,muted)
+        val enabled = Switch(this).apply { text="Школьное расписание"; setTextColor(white); isChecked=aiPrefs.getBoolean("school_enabled",false) }
+        content.addView(enabled)
+        enabled.setOnCheckedChangeListener { _, checked -> aiPrefs.edit().putBoolean("school_enabled",checked).apply(); reconcileManagedLimits() }
+        weekdays.forEachIndexed { i, day ->
+            val toggle = Switch(this).apply { text=day; setTextColor(white); isChecked=aiPrefs.getBoolean("school_day_"+i,i<5) }
+            content.addView(toggle)
+            toggle.setOnCheckedChangeListener { _, checked -> aiPrefs.edit().putBoolean("school_day_"+i,checked).apply(); reconcileManagedLimits() }
+            listOf(Triple("school_start_"+i,"Начало",480),Triple("school_end_"+i,"Окончание",900)).forEach { (key,label,default) ->
+                val value=aiPrefs.getInt(key,default)
+                addCard(content,label,String.format(java.util.Locale.ROOT,"%02d:%02d",value/60,value%60),"◷") {
+                    android.app.TimePickerDialog(this,{ _,h,m -> aiPrefs.edit().putInt(key,h*60+m).apply(); reconcileManagedLimits(); showSchoolMode() },value/60,value%60,true).show()
+                }
+            }
+        }
+        addLabel(content,"Разрешённые приложения",20f,white,true)
+        val policy=DevicePolicyBridge(this)
+        packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)
+            .distinctBy { it.activityInfo.packageName }.filter { policy.eligible(it.activityInfo.packageName) }
+            .sortedBy { it.loadLabel(packageManager).toString() }.forEach { app ->
+                val key="school_allow_"+app.activityInfo.packageName
+                val toggle=Switch(this).apply { text=app.loadLabel(packageManager); setTextColor(white); isChecked=aiPrefs.getBoolean(key,false) }
+                content.addView(toggle)
+                toggle.setOnCheckedChangeListener { _,checked -> aiPrefs.edit().putBoolean(key,checked).apply(); reconcileManagedLimits() }
+            }
+    }
+
     private fun showRestSchedule() {
+
         content.removeAllViews()
         addCard(content,"Назад","Экранное время","‹") { renderTab() }
         addLabel(content,"Время отдыха",28f,white,true)
+        addCard(content,"Школьный режим","Расписание и учебные приложения","▤") { showSchoolMode() }
         addLabel(content,"Настройки расписания сохраняются локально. Блокировка пока не подключена.",14f,muted)
         val enabled = Switch(this).apply {
             text = "Расписание отдыха"
