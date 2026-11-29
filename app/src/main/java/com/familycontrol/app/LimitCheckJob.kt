@@ -67,6 +67,30 @@ object ManagedLimitRunner {
             if (!blocked && pkg in previous && policy.apply(pkg,false)) next.remove(pkg)
         }
         aiPrefs.edit().putStringSet("managed_suspended",next).apply()
+        scheduleSchoolBoundary(context)
+    }
+
+    private fun scheduleSchoolBoundary(context: android.content.Context) {
+        val prefs=context.getSharedPreferences("family_rules",0)
+        val scheduler=context.getSystemService(android.content.Context.JOB_SCHEDULER_SERVICE) as android.app.job.JobScheduler
+        scheduler.cancel(4202)
+        if (!prefs.getBoolean("child_mode",false)) return
+        val now=Calendar.getInstance()
+        val probe=now.clone() as Calendar
+        val active=LimitRules.schoolActive(prefs,now)
+        probe.set(Calendar.SECOND,0)
+        probe.set(Calendar.MILLISECOND,0)
+        var delay: Long?=null
+        for(i in 1..10081) {
+            probe.add(Calendar.MINUTE,1)
+            if(LimitRules.schoolActive(prefs,probe)!=active) {
+                delay=(probe.timeInMillis-now.timeInMillis).coerceAtLeast(1000L)
+                break
+            }
+        }
+        val wait=delay ?: return
+        scheduler.schedule(android.app.job.JobInfo.Builder(4202,android.content.ComponentName(context,LimitCheckJob::class.java))
+            .setMinimumLatency(wait).setOverrideDeadline(wait+60000L).build())
     }
 
 
