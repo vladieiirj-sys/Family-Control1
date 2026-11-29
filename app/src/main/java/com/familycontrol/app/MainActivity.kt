@@ -774,9 +774,11 @@ class MainActivity : Activity() {
                 val intent = if (followUp && fresh && previous in setOf("usage","limit","report","authority")) previous
                     else try { NeuralIntent(this).classify(question) } catch (e: Exception) { "unavailable" }
                 val answer = when {
+                    intent == "usage" && !aiPrefs.getBoolean("ai_allow_usage",true) -> "Родитель отключил доступ AI к статистике."
+                    intent == "report" && !aiPrefs.getBoolean("ai_allow_reports",true) -> "Родитель отключил отчёты AI."
                     intent == "limit" -> {
                         val limit = LimitRules.dailyMinutes(aiPrefs)
-                        val usage = if (hasUsageAccess()) runCatching { getTodayUsage()?.sumOf { it.totalTimeInForeground } }.getOrNull() else null
+                        val usage = if (aiPrefs.getBoolean("ai_allow_usage",true) && hasUsageAccess()) runCatching { getTodayUsage()?.sumOf { it.totalTimeInForeground } }.getOrNull() else null
                         if (limit == 0) "Дневной лимит не задан." else "Лимит сегодня: " + formatUsage(limit*60000L) +
                             (usage?.let { ". Осталось примерно: "+formatUsage((limit*60000L-it).coerceAtLeast(0L)) } ?: ". Статистика недоступна.")
                     }
@@ -840,6 +842,17 @@ class MainActivity : Activity() {
                 addLabel(content, "Разрешено: читать доступную статистику и предлагать рекомендации.", 15f)
                 addLabel(content, "Запрещено: менять правила, блокировать приложения, назначать наказания и ограничивать SOS.", 15f, orange)
                 addLabel(content, "Автономное управление отключено.", 14f, muted)
+                if (!aiPrefs.getBoolean("child_mode",false)) {
+                    for ((key,label) in listOf("ai_allow_usage" to "Чтение статистики", "ai_allow_reports" to "Отчёты и рекомендации")) {
+                        val toggle = android.widget.Switch(this).apply {
+                            text = label
+                            setTextColor(white)
+                            isChecked = aiPrefs.getBoolean(key,true)
+                            setOnCheckedChangeListener { _, checked -> aiPrefs.edit().putBoolean(key,checked).apply() }
+                        }
+                        content.addView(toggle)
+                    }
+                }
                 return
             }
             "Family AI Learning" -> {
@@ -855,6 +868,10 @@ class MainActivity : Activity() {
                 addLabel(content, "Сохраняется только последний локальный анализ. Автономных действий нет.", 13f, muted)
                 return
             }
+        }
+        if (!aiPrefs.getBoolean("ai_allow_usage",true) || !aiPrefs.getBoolean("ai_allow_reports",true)) {
+            addLabel(content,"Анализ отключён родительскими полномочиями AI.",15f,muted)
+            return
         }
         if (!hasUsageAccess()) {
             addCard(content, "Разрешить статистику", "Открыть настройки Android", "🔑") { openUsageAccessSettings() }
