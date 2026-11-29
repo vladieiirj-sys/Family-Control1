@@ -114,7 +114,29 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = bg
         window.navigationBarColor = bg
-        showMain()
+        if (savedInstanceState == null) showLaunchAnimation() else showMain()
+    }
+
+    private fun showLaunchAnimation() {
+        val splash = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(bg)
+        }
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.family_logo)
+            contentDescription = "Family Control"
+            alpha = 0f
+            scaleX = 0.78f
+            scaleY = 0.78f
+        }
+        splash.addView(logo, LinearLayout.LayoutParams(dp(132), dp(132)))
+        val brand = text("Family Control", 26f, white, true).apply { alpha = 0f; gravity = Gravity.CENTER }
+        splash.addView(brand)
+        setContentView(splash)
+        logo.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(450).start()
+        brand.animate().alpha(1f).setStartDelay(180).setDuration(350).start()
+        splash.postDelayed({ if (!isFinishing && !isDestroyed) showMain() }, 950L)
     }
 
     override fun onResume() {
