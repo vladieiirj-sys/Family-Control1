@@ -510,7 +510,7 @@ class MainActivity : Activity() {
         content.removeAllViews()
         addCard(content, "← Назад", "Family AI", "↩") { showFamilyAi("Family AI Guardian") }
         addLabel(content, "Чат Family AI", 25f, white, true)
-        addLabel(content, "Нейросетевой классификатор запросов. Ответы формируются из локальных данных; генеративная модель пока не подключена.", 13f, muted)
+        addLabel(content, "Нейросетевой классификатор запросов. Ответы формируются из локальных данных; экспериментальная генерация доступна отдельно.", 13f, muted)
         val history = aiPrefs.getString("chat_history", "") ?: ""
         if (history.isNotBlank()) addLabel(content, history, 15f)
         val field = EditText(this).apply {
@@ -544,6 +544,24 @@ class MainActivity : Activity() {
                 showAiChat()
             }
         }
+        addCard(content, "Экспериментальная генерация", "Локальная модель • результат может быть бессмысленным", "🧠") {
+            val prompt = field.text.toString().trim()
+            if (prompt.isNotEmpty()) {
+                val dialog = android.app.ProgressDialog.show(this, "Family AI", "Генерация текста…", true, false)
+                Thread {
+                    val result = try {
+                        FamilyLanguageModel(this).use { it.generate(prompt) }
+                    } catch (e: Exception) { "Не удалось запустить экспериментальную модель." }
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            dialog.dismiss()
+                            android.app.AlertDialog.Builder(this).setTitle("Экспериментальный текст — не рекомендация")
+                                .setMessage(result).setPositiveButton("Закрыть", null).show()
+                        }
+                    }
+                }.start()
+            }
+        }
         addCard(content, "Очистить историю", "Удалить локальные сообщения", "×") {
             android.app.AlertDialog.Builder(this).setMessage("Удалить историю чата?")
                 .setNegativeButton("Отмена", null)
@@ -560,7 +578,7 @@ class MainActivity : Activity() {
             if (currentTab == "Настройки") showSettingsGroup("Полномочия Family AI") else renderTab()
         }
         addLabel(content, name, 25f, white, true)
-        addLabel(content, "Локальный помощник • анализ по правилам • без языковой модели", 13f, purple)
+        addLabel(content, "Локальный помощник • анализ по правилам • экспериментальная языковая модель", 13f, purple)
         addLabel(content, "Анализируется только текущий телефон. Данные не отправляются в облако.", 13f, muted)
         addCard(content, "Чат Family AI", "Локальные ответы по правилам", "💬") { showAiChat() }
         when (name) {
