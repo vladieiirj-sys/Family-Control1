@@ -8,8 +8,11 @@ object LimitRules {
     fun dailyMinutes(prefs: SharedPreferences, now: Calendar = Calendar.getInstance()): Int {
         val day = (now.get(Calendar.DAY_OF_WEEK) + 5) % 7
         val old = prefs.getInt("limit_minutes", 0)
-        return if (prefs.getBoolean("daily_enabled", old > 0))
+        val base = if (prefs.getBoolean("daily_enabled", old > 0))
             prefs.getInt("day_"+day, old.takeIf { it > 0 } ?: 120).coerceIn(0,1440) else 0
+        val date = java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.ROOT).format(now.time)
+        val extra = if (prefs.getString("extra_day","")==date) prefs.getInt("extra_minutes",0) else 0
+        return if(base>0) (base+extra).coerceIn(0,1440) else 0
     }
     fun resting(prefs: SharedPreferences, now: Calendar = Calendar.getInstance()): Boolean {
         if (!prefs.getBoolean("rest_enabled", false)) return false
