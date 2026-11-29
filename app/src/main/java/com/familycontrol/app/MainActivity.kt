@@ -521,6 +521,7 @@ class MainActivity : Activity() {
 
     private fun showModule(name: String) {
         if (name in listOf("Расписание", "Family Sleep Guard")) { showRestSchedule(); return }
+        if (name in listOf("Лимиты приложений", "Family App Lock")) { showAppLimits(); return }
         if (name == "Дневной лимит") {
             showLimitEditor()
             return
@@ -575,6 +576,81 @@ class MainActivity : Activity() {
             .setNegativeButton("Отмена", null).setPositiveButton("Готово") { _, _ ->
                 save((hours.value*60+minutes.value).coerceAtMost(1440))
             }.show()
+    }
+
+    private fun showAppLimits() {
+        content.removeAllViews()
+        addCard(content,"Назад","Экранное время","‹") { renderTab() }
+        addLabel(content,"Лимиты приложений",28f,white,true)
+        addLabel(content,"Настройки сохраняются локально. Фактическая блокировка пока не подключена.",14f,muted)
+        val search = EditText(this).apply {
+            hint = "Поиск приложений"
+            setTextColor(white)
+            setHintTextColor(muted)
+            setSingleLine(true)
+        }
+        content.addView(search)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(list)
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val apps = packageManager.queryIntentActivities(launcher,0)
+            .distinctBy { it.activityInfo.packageName }
+            .filter { it.activityInfo.packageName != packageName }
+            .sortedBy { it.loadLabel(packageManager).toString().lowercase(java.util.Locale.ROOT) }
+        fun refresh(query: String) {
+            list.removeAllViews()
+            apps.filter { it.loadLabel(packageManager).toString().contains(query,true) }.forEach { app ->
+                val pkg = app.activityInfo.packageName
+                val name = app.loadLabel(packageManager).toString()
+                val mode = aiPrefs.getString("app_mode_"+pkg,"unlimited")
+                val minutes = aiPrefs.getInt("app_minutes_"+pkg,60)
+                val status = when(mode) {
+                    "limited" -> formatUsage(minutes*60000L)
+                    "blocked" -> "Запланирована блокировка"
+                    else -> "Без ограничений"
+                }
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = shape(card,16)
+                    setPadding(dp(14),dp(12),dp(14),dp(12))
+                    isClickable = true
+                    isFocusable = true
+                }
+                val image = ImageView(this).apply { setImageDrawable(app.loadIcon(packageManager)) }
+                row.addView(image,LinearLayout.LayoutParams(dp(42),dp(42)))
+                val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12),0,0,0) }
+                addLabel(labels,name,15f,white,true)
+                addLabel(labels,status,13f,muted)
+                row.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
+                row.addView(text("›",24f,muted))
+                row.setOnClickListener {
+                    val options = arrayOf("Без ограничений","Установить лимит","Заблокировано (настройка)")
+                    val selected = when(mode) { "limited" -> 1; "blocked" -> 2; else -> 0 }
+                    android.app.AlertDialog.Builder(this).setTitle(name)
+                        .setSingleChoiceItems(options,selected) { dialog, choice ->
+                            dialog.dismiss()
+                            if(choice==1) {
+                                chooseDuration(minutes) { value ->
+                                    aiPrefs.edit().putString("app_mode_"+pkg,"limited").putInt("app_minutes_"+pkg,value.coerceAtLeast(1)).apply()
+                                    refresh(search.text.toString())
+                                }
+                            } else {
+                                aiPrefs.edit().putString("app_mode_"+pkg,if(choice==2) "blocked" else "unlimited").apply()
+                                refresh(search.text.toString())
+                            }
+                        }.setNegativeButton("Отмена",null).show()
+                }
+                list.addView(row,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(8) })
+            }
+            if(list.childCount==0) addLabel(list,"Приложения не найдены",14f,muted)
+        }
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { refresh(s?.toString().orEmpty()) }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        refresh("")
     }
 
     private fun showLimitEditor() {
@@ -972,6 +1048,7 @@ class MainActivity : Activity() {
             showModule("Дневной лимит")
         }
 
+        addCard(content, "Лимиты приложений", "Индивидуальные настройки", "◷") { showAppLimits() }
         addCard(content, "Перерывы", "Напоминания об отдыхе", "☕") {
             showModule("Перерывы")
         }
