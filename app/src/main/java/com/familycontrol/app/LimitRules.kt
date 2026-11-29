@@ -26,12 +26,19 @@ object LimitRules {
         return inWindow && prefs.getBoolean("rest_day_"+activeDay,true)
     }
     fun schoolActive(prefs: SharedPreferences, now: Calendar = Calendar.getInstance()): Boolean {
+        if (now.timeInMillis < prefs.getLong("school_pause_until",0L)) return false
+        if (prefs.getBoolean("school_manual",false)) return true
         if (!prefs.getBoolean("school_enabled",false)) return false
         val day=(now.get(Calendar.DAY_OF_WEEK)+5)%7
         val minute=now.get(Calendar.HOUR_OF_DAY)*60+now.get(Calendar.MINUTE)
         val start=prefs.getInt("school_start_"+day,480)
         val end=prefs.getInt("school_end_"+day,900)
-        return prefs.getBoolean("school_day_"+day,day<5) && minute>=start && minute<end
+        val inBreak = (0..2).any { i ->
+            val a=prefs.getInt("school_break_start_"+day+"_"+i,0)
+            val b=prefs.getInt("school_break_end_"+day+"_"+i,0)
+            minute>=a && minute<b
+        }
+        return prefs.getBoolean("school_day_"+day,day<5) && minute>=start && minute<end && !inBreak
     }
     fun evaluate(prefs: SharedPreferences, pkg: String, appMillis: Long, totalMillis: Long, exempt: Boolean, now: Calendar = Calendar.getInstance()): Reason? {
         if(exempt || !prefs.getBoolean("child_mode",false)) return null
