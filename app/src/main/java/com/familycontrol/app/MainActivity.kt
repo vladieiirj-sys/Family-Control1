@@ -506,6 +506,53 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showAiChat() {
+        content.removeAllViews()
+        addCard(content, "← Назад", "Family AI", "↩") { showFamilyAi("Family AI Guardian") }
+        addLabel(content, "Чат Family AI", 25f, white, true)
+        addLabel(content, "Локальный прототип: отвечает на вопросы о времени, лимите и полномочиях. Нейросеть не подключена.", 13f, muted)
+        val history = aiPrefs.getString("chat_history", "") ?: ""
+        if (history.isNotBlank()) addLabel(content, history, 15f)
+        val field = EditText(this).apply {
+            hint = "Задайте вопрос"
+            setHintTextColor(muted)
+            setTextColor(white)
+            filters = arrayOf(android.text.InputFilter.LengthFilter(500))
+        }
+        content.addView(field)
+        addCard(content, "Отправить", "Получить локальный ответ", "💬") {
+            val question = field.text.toString().trim()
+            if (question.isNotEmpty()) {
+                val q = question.lowercase(java.util.Locale.ROOT)
+                val answer = when {
+                    q.contains("лимит") -> {
+                        val limit = aiPrefs.getInt("limit_minutes", 0)
+                        if (limit == 0) "Дневной лимит не задан." else "Сохранённый лимит: " + limit + " мин. Автоматическая блокировка не реализована."
+                    }
+                    q.contains("время") || q.contains("статистик") -> {
+                        val usage = if (hasUsageAccess()) try { getTodayUsage() } catch (e: RuntimeException) { null } else null
+                        if (usage.isNullOrEmpty()) "Нет доступной статистики текущего телефона. Проверьте разрешение Android."
+                        else "Приблизительное суммарное время приложений: " + formatUsage(usage.sumOf { it.totalTimeInForeground })
+                    }
+                    q.contains("отчёт") || q.contains("отчет") || q.contains("совет") -> aiPrefs.getString("last_analysis", "Сначала выполните анализ в Family AI Guardian.") ?: ""
+                    q.contains("прав") || q.contains("блок") || q.contains("наказ") -> "Я могу давать рекомендации, но не могу менять правила, блокировать приложения или назначать наказания."
+                    else -> "Пока я отвечаю только на вопросы о времени, лимите, отчётах и полномочиях. Языковая модель не подключена."
+                }
+                val next = (history + "\n\nВы: " + question + "\nFamily AI: " + answer).takeLast(12000)
+                aiPrefs.edit().putString("chat_history", next).apply()
+                showAiChat()
+            }
+        }
+        addCard(content, "Очистить историю", "Удалить локальные сообщения", "×") {
+            android.app.AlertDialog.Builder(this).setMessage("Удалить историю чата?")
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Удалить") { _, _ ->
+                    aiPrefs.edit().remove("chat_history").apply()
+                    showAiChat()
+                }.show()
+        }
+    }
+
     private fun showFamilyAi(name: String) {
         content.removeAllViews()
         addCard(content, "← Назад", "Вернуться к разделу", "↩") {
@@ -514,6 +561,7 @@ class MainActivity : Activity() {
         addLabel(content, name, 25f, white, true)
         addLabel(content, "Локальный помощник • анализ по правилам • без языковой модели", 13f, purple)
         addLabel(content, "Анализируется только текущий телефон. Данные не отправляются в облако.", 13f, muted)
+        addCard(content, "Чат Family AI", "Локальные ответы по правилам", "💬") { showAiChat() }
         when (name) {
             "Family AI Authority", "Разрешённые действия", "Запрещённые действия", "Автономные полномочия" -> {
                 addLabel(content, "Разрешено: читать доступную статистику и предлагать рекомендации.", 15f)
