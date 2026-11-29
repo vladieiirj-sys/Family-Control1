@@ -17,12 +17,13 @@ class DevicePolicyBridge(private val context: Context) {
             val info = context.packageManager.getApplicationInfo(pkg, 0)
             val system = info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
             val dialers = context.packageManager.queryIntentActivities(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:112")),0)
-            !system && dialers.none { it.activityInfo.packageName == pkg } &&
+            val telecom = context.getSystemService(Context.TELECOM_SERVICE) as android.telecom.TelecomManager
+            !system && pkg != telecom.defaultDialerPackage && dialers.none { it.activityInfo.packageName == pkg } &&
                 context.packageManager.getLaunchIntentForPackage(pkg) != null
         }.getOrDefault(false)
     }
     fun apply(pkg: String, blocked: Boolean): Boolean {
-        if (!ready() || !eligible(pkg)) return false
+        if (!ready() || (blocked && !eligible(pkg))) return false
         return runCatching { manager.setPackagesSuspended(admin,arrayOf(pkg),blocked).isEmpty() }.getOrDefault(false)
     }
 }
