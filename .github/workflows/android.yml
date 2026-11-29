@@ -61,6 +61,11 @@ jobs:
           name: Family-AI-experimental
           path: family_lm.pt
 
+      - name: Export and verify experimental ONNX model
+        run: |
+          python -m pip install onnx==1.17.0 onnxruntime==1.20.1
+          python family-ai/export_onnx.py family_lm.pt --output app/src/main/assets/family_lm.onnx
+
       - name: Build APK
         run: gradle assembleDebug
 
