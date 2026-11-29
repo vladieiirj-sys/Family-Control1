@@ -165,6 +165,21 @@ class MainActivity : Activity() {
         parent.addView(label)
     }
 
+    private fun cleanIcon(icon: String): String = when (icon) {
+        "🛡", "🔒", "🔐" -> "◇"
+        "📍", "🆘", "🚨" -> "⊙"
+        "📱", "📷" -> "▯"
+        "🌐" -> "◎"
+        "📅", "📋" -> "▤"
+        "🧠", "💡" -> "✦"
+        "📊", "📈" -> "▥"
+        "⏱", "☕", "🌙" -> "◷"
+        "🔑" -> "⚿"
+        "💬" -> "□"
+        "🔄", "🔁" -> "↻"
+        else -> if (icon.any { Character.isSurrogate(it) } || icon.contains('\uFE0F')) "◇" else icon
+    }
+
     private fun addCard(
         parent: LinearLayout,
         title: String,
@@ -182,7 +197,7 @@ class MainActivity : Activity() {
             setOnClickListener { action() }
         }
 
-        val iconView = text(icon, 25f, blue, true)
+        val iconView = text(cleanIcon(icon), 25f, blue, true)
         iconView.gravity = Gravity.CENTER
         iconView.background = shape(cardLight, 14)
         box.addView(iconView, LinearLayout.LayoutParams(dp(42), dp(42)))
@@ -222,7 +237,7 @@ class MainActivity : Activity() {
         }
 
         tile.addView(
-            text(icon, 29f, accent, true).apply {
+            text(cleanIcon(icon), 29f, accent, true).apply {
                 gravity = Gravity.CENTER
             }
         )
@@ -340,7 +355,13 @@ class MainActivity : Activity() {
         }
 
         root.addView(nav)
+        root.setOnApplyWindowInsetsListener { view, insets ->
+            val bars = if (android.os.Build.VERSION.SDK_INT >= 30) insets.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout()) else null
+            view.setPadding(bars?.left ?: insets.systemWindowInsetLeft, bars?.top ?: insets.systemWindowInsetTop, bars?.right ?: insets.systemWindowInsetRight, bars?.bottom ?: insets.systemWindowInsetBottom)
+            insets
+        }
         setContentView(root)
+        root.requestApplyInsets()
         renderTab()
     }
 
@@ -746,7 +767,16 @@ class MainActivity : Activity() {
             val info = packageManager.getApplicationInfo(packageName, 0)
             packageManager.getApplicationLabel(info).toString()
         } catch (e: Exception) {
-            packageName
+            when (packageName) {
+                "com.openai.chatgpt" -> "ChatGPT"
+                "com.android.chrome" -> "Chrome"
+                "com.google.android.youtube" -> "YouTube"
+                "com.yandex.browser" -> "Яндекс Браузер"
+                "com.github.android" -> "GitHub"
+                "ru.dns.shop.android" -> "DNS"
+                "ru.oneme.app" -> "MAX"
+                else -> packageName
+            }
         }
     }
 
@@ -806,12 +836,30 @@ class MainActivity : Activity() {
                 )
             } else {
                 usage.take(10).forEach { item ->
-                    addCard(
-                        content,
-                        getAppLabel(item.packageName),
-                        formatUsage(item.totalTimeInForeground),
-                        "📱"
-                    ) {}
+                    val row = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        background = shape(card, 16)
+                        setPadding(dp(12), dp(12), dp(12), dp(12))
+                    }
+                    val image = ImageView(this)
+                    try { image.setImageDrawable(packageManager.getApplicationIcon(item.packageName)) }
+                    catch (e: Exception) { image.setImageResource(android.R.drawable.sym_def_app_icon) }
+                    row.addView(image, LinearLayout.LayoutParams(dp(42), dp(42)))
+                    val info = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(12), 0, 0, 0)
+                    }
+                    addLabel(info, getAppLabel(item.packageName), 15f, white, true)
+                    val share = if (total > 0) (item.totalTimeInForeground * 100 / total).toInt() else 0
+                    addLabel(info, formatUsage(item.totalTimeInForeground) + " · " + share + "%", 13f, muted)
+                    val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+                    bar.max = 100
+                    bar.progress = share
+                    bar.progressTintList = android.content.res.ColorStateList.valueOf(blue)
+                    info.addView(bar, LinearLayout.LayoutParams(-1, dp(6)))
+                    row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+                    content.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
                 }
             }
 
