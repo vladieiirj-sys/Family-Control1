@@ -1,0 +1,28 @@
+package com.familycontrol.app
+
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.os.Build
+
+class DevicePolicyBridge(private val context: Context) {
+    private val manager = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+    private val admin = ComponentName(context, FamilyAdminReceiver::class.java)
+    fun ready(): Boolean = Build.VERSION.SDK_INT >= 24 && manager.isDeviceOwnerApp(context.packageName)
+    fun eligible(pkg: String): Boolean {
+        if (pkg == context.packageName) return false
+        return runCatching {
+            val info = context.packageManager.getApplicationInfo(pkg, 0)
+            val system = info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+            val dialers = context.packageManager.queryIntentActivities(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:112")),0)
+            !system && dialers.none { it.activityInfo.packageName == pkg } &&
+                context.packageManager.getLaunchIntentForPackage(pkg) != null
+        }.getOrDefault(false)
+    }
+    fun apply(pkg: String, blocked: Boolean): Boolean {
+        if (!ready() || !eligible(pkg)) return false
+        return runCatching { manager.setPackagesSuspended(admin,arrayOf(pkg),blocked).isEmpty() }.getOrDefault(false)
+    }
+}
