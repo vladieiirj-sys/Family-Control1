@@ -1,3 +1,4 @@
+
 package com.familycontrol.app
 
 import android.app.Activity
@@ -5,131 +6,94 @@ import android.os.Bundle
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.text.InputType
 import android.view.Gravity
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
-import android.widget.Toast
+import android.widget.*
 
 class MainActivity : Activity() {
 
-    private val bg = Color.rgb(13, 19, 38)
-    private val card = Color.rgb(30, 42, 69)
+    private val bg = Color.rgb(12, 16, 32)
+    private val card = Color.rgb(29, 37, 61)
     private val white = Color.WHITE
-    private val muted = Color.rgb(175, 190, 218)
-    private val blue = Color.rgb(116, 164, 255)
+    private val muted = Color.rgb(166, 180, 207)
+    private val blue = Color.rgb(105, 145, 255)
+    private val purple = Color.rgb(150, 112, 255)
 
-    private val moduleGroups = listOf(
-        "ОСНОВНАЯ ЗАЩИТА" to listOf(
-            "Family System Guard",
-            "Family Content Shield",
-            "Family App Scanner",
-            "Family App Lock",
-            "Family Anti-Theft",
-            "Family Device Health",
-            "Family GeoSafe",
-            "Family SOS Center",
-            "Family Activity Monitor",
-            "Family Risk Detector",
-            "Family Permission Center",
-            "Family Sleep Guard",
-            "Family Anti-Scam",
-            "Family Connect",
-            "Family Network Guard",
-            "Family School Mode",
-            "Family Smart Rules",
+    private var currentTab = "Контроль"
+    private lateinit var root: LinearLayout
+    private lateinit var content: LinearLayout
+
+    private val categories = listOf(
+        "Защита устройства" to listOf(
+            "Family System Guard", "Family App Scanner",
+            "Family Anti-Theft", "Family Device Health",
+            "Family Permission Center", "Family Privacy Guard",
+            "Family Identity Guard", "Family Tamper Detection",
+            "Family Update Guard", "Family Device Recovery",
+            "Family Battery Guard", "Family Storage Guard",
+            "Family Sensor Guard", "Family Bluetooth Guard",
             "Family Backup & Recovery"
         ),
-        "КИБЕРБЕЗОПАСНОСТЬ" to listOf(
-            "Family Threat Intelligence",
-            "Family Behavior Analytics",
-            "Family Privacy Guard",
-            "Family Identity Guard",
-            "Family Stranger Alert",
-            "Family Cyberbullying Shield",
-            "Family Digital Footprint",
-            "Family Download Guard",
-            "Family Firewall",
-            "Family Malware Shield",
-            "Family Sensor Guard",
-            "Family Tamper Detection",
-            "Family Bluetooth Guard",
-            "Family Update Guard"
+        "Интернет и приложения" to listOf(
+            "Family Content Shield", "Family App Lock",
+            "Family Anti-Scam", "Family Network Guard",
+            "Family Download Guard", "Family Firewall",
+            "Family Malware Shield", "Family Digital Footprint",
+            "Family Cyberbullying Shield", "Family Threat Intelligence"
         ),
-        "УПРАВЛЕНИЕ УСТРОЙСТВАМИ" to listOf(
-            "Family Multi-Device",
-            "Family Device Recovery",
-            "Family Remote Management",
-            "Family Admin Center",
-            "Family Sync Engine",
-            "Family Battery Guard",
-            "Family Storage Guard"
-        ),
-        "ПОВСЕДНЕВНАЯ ЖИЗНЬ" to listOf(
-            "Family Calendar",
-            "Family Rewards",
-            "Family Safe Journey",
-            "Family Break Reminder",
-            "Family Routine",
-            "Family Focus Guard",
+        "Безопасность ребёнка" to listOf(
+            "Family GeoSafe", "Family SOS Center",
+            "Family Activity Monitor", "Family Risk Detector",
+            "Family Stranger Alert", "Family Camera Guard",
+            "Family Safe Journey", "Family Emergency Mode",
             "Family Dress Guard"
         ),
-        "УВЕДОМЛЕНИЯ И ОТЧЁТЫ" to listOf(
-            "Family Notification Center",
-            "Family Audit Center",
-            "Family AI Reports",
-            "Family AI Recommendations"
+        "Режимы и правила" to listOf(
+            "Family Sleep Guard", "Family School Mode",
+            "Family Smart Rules", "Family Behavior Analytics",
+            "Family Calendar", "Family Break Reminder",
+            "Family Routine", "Family Focus Guard",
+            "Family AI Strictness"
         ),
-        "FAMILY AI" to listOf(
-            "Family AI Guardian",
-            "Family AI Coach",
-            "Family AI Strictness",
-            "Family AI Authority",
-            "Family AI Learning"
+        "Family AI" to listOf(
+            "Family AI Guardian", "Family AI Coach",
+            "Family AI Reports", "Family AI Recommendations",
+            "Family AI Learning", "Family AI Authority"
         ),
-        "ЭКСТРЕННЫЕ ФУНКЦИИ" to listOf(
-            "Family Emergency Mode",
-            "Family Camera Guard"
+        "Семья и управление" to listOf(
+            "Family Connect", "Family Multi-Device",
+            "Family Remote Management", "Family Admin Center",
+            "Family Sync Engine", "Family Notification Center",
+            "Family Audit Center", "Family Command Center"
         ),
-        "FAMILY CLOUD" to listOf(
-            "Family Cloud",
-            "Family ID",
-            "Family Connection Manager"
+        "Семейная экономика" to listOf(
+            "Family Coins", "Family Store", "Family Wallet",
+            "Family Rewards", "Family Rewards Engine",
+            "Family Purchase Approval", "Family Economy Control",
+            "Family Auction", "Family Subscription Manager"
         ),
-        "ЭКОНОМИКА И НАГРАДЫ" to listOf(
-            "Family Coins",
-            "Family Store",
-            "Family Wallet",
-            "Family Rewards Engine",
-            "Family Purchase Approval",
-            "Family Economy Control",
-            "Family Auction"
-        ),
-        "ЦЕНТР УПРАВЛЕНИЯ" to listOf(
-            "Family Command Center"
+        "Дополнительные модули" to listOf(
+            "Family Connect", "Family Threat Intelligence",
+            "Family Permission Center"
         )
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        showHome()
+        showMain()
     }
 
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).toInt()
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    private fun rounded(color: Int, radius: Int = 24) =
+    private fun shape(color: Int, radius: Int = 20) =
         GradientDrawable().apply {
             setColor(color)
             cornerRadius = dp(radius).toFloat()
         }
 
-    private fun makeText(
+    private fun text(
         value: String,
         size: Float,
-        color: Int,
+        color: Int = white,
         bold: Boolean = false
     ) = TextView(this).apply {
         text = value
@@ -138,296 +102,365 @@ class MainActivity : Activity() {
         if (bold) setTypeface(null, Typeface.BOLD)
     }
 
-    private fun newPage() =
+    private fun page(): LinearLayout =
         LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(28), dp(20), dp(28))
+            setPadding(dp(18), dp(20), dp(18), dp(18))
             setBackgroundColor(bg)
         }
 
-    private fun addText(
-        layout: LinearLayout,
+    private fun addLabel(
+        parent: LinearLayout,
         value: String,
-        size: Float,
-        color: Int,
+        size: Float = 15f,
+        color: Int = white,
         bold: Boolean = false
     ) {
-        val view = makeText(value, size, color, bold)
-        view.setPadding(0, dp(7), 0, dp(7))
-        layout.addView(view)
-    }
-
-    private fun addInput(
-        layout: LinearLayout,
-        hintText: String,
-        type: Int
-    ): EditText {
-        val field = EditText(this).apply {
-            hint = hintText
-            setTextColor(white)
-            setHintTextColor(muted)
-            textSize = 16f
-            inputType = type
-            background = rounded(card, 14)
-            setPadding(dp(15), dp(12), dp(15), dp(12))
-            setSingleLine(true)
-        }
-
-        val params = LinearLayout.LayoutParams(-1, -2)
-        params.setMargins(0, dp(7), 0, dp(12))
-        layout.addView(field, params)
-
-        return field
-    }
-
-    private fun addButton(
-        layout: LinearLayout,
-        label: String,
-        action: () -> Unit
-    ) {
-        val button = makeText(label, 16f, white, true).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-            background = rounded(Color.rgb(64, 105, 190), 16)
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { action() }
-        }
-
-        val params = LinearLayout.LayoutParams(-1, -2)
-        params.setMargins(0, dp(12), 0, dp(10))
-        layout.addView(button, params)
+        val t = text(value, size, color, bold)
+        t.setPadding(0, dp(5), 0, dp(5))
+        parent.addView(t)
     }
 
     private fun addCard(
-        layout: LinearLayout,
-        emoji: String,
+        parent: LinearLayout,
         title: String,
-        description: String,
+        subtitle: String,
         action: () -> Unit
     ) {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(19), dp(15), dp(19), dp(15))
-            background = rounded(card, 23)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(15), dp(14), dp(15), dp(14))
+            background = shape(card)
             isClickable = true
             isFocusable = true
             setOnClickListener { action() }
         }
 
-        box.addView(makeText("$emoji   $title", 18f, white, true))
-        box.addView(makeText(description, 13f, muted))
+        box.addView(text(title, 16f, white, true))
+        box.addView(text(subtitle, 12f, muted))
 
-        val params = LinearLayout.LayoutParams(-1, -2)
-        params.setMargins(0, dp(7), 0, dp(7))
-        layout.addView(box, params)
+        val params = LinearLayout.LayoutParams(
+            -1, -2
+        )
+        params.setMargins(0, dp(5), 0, dp(5))
+        parent.addView(box, params)
     }
 
-    private fun setPage(layout: LinearLayout) {
-        setContentView(ScrollView(this).apply {
+    private fun addTile(
+        parent: LinearLayout,
+        title: String,
+        subtitle: String,
+        action: () -> Unit
+    ) {
+        val tile = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(10), dp(8), dp(10))
+            background = shape(card, 18)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action() }
+        }
+
+        tile.addView(
+            text("◇", 27f, purple, true).apply {
+                gravity = Gravity.CENTER
+            }
+        )
+        tile.addView(
+            text(title, 13f, white, true).apply {
+                gravity = Gravity.CENTER
+            }
+        )
+        tile.addView(
+            text(subtitle, 10f, muted).apply {
+                gravity = Gravity.CENTER
+            }
+        )
+
+        val params = LinearLayout.LayoutParams(
+            0, dp(132), 1f
+        )
+        params.setMargins(dp(4), dp(4), dp(4), dp(4))
+        parent.addView(tile, params)
+    }
+
+    private fun addGrid(
+        parent: LinearLayout,
+        items: List<Pair<String, () -> Unit>>
+    ) {
+        var index = 0
+        while (index < items.size) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+
+            val first = items[index]
+            addTile(row, first.first, "Открыть", first.second)
+
+            if (index + 1 < items.size) {
+                val second = items[index + 1]
+                addTile(row, second.first, "Открыть", second.second)
+            } else {
+                val empty = LinearLayout(this)
+                row.addView(
+                    empty,
+                    LinearLayout.LayoutParams(0, dp(132), 1f)
+                )
+            }
+
+            parent.addView(row)
+            index += 2
+        }
+    }
+
+    private fun showMain() {
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             setBackgroundColor(bg)
-            addView(layout)
-        })
+        }
+
+        content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(content)
+        }
+
+        root.addView(
+            scroll,
+            LinearLayout.LayoutParams(-1, 0, 1f)
+        )
+
+        val nav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(5), dp(8), dp(5), dp(8))
+            background = shape(Color.rgb(22, 29, 49), 0)
+        }
+
+        listOf("Экранное время", "Контроль", "Настройки").forEach { tab ->
+            val item = text(
+                tab,
+                11f,
+                if (currentTab == tab) blue else muted,
+                currentTab == tab
+            ).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(5), dp(12), dp(5), dp(12))
+                setOnClickListener {
+                    currentTab = tab
+                    renderTab()
+                }
+            }
+
+            nav.addView(
+                item,
+                LinearLayout.LayoutParams(0, -2, 1f)
+            )
+        }
+
+        root.addView(nav)
+        setContentView(root)
+        renderTab()
     }
 
-    private fun showPage(title: String, description: String) {
-        val layout = newPage()
+    private fun renderTab() {
+        content.removeAllViews()
 
-        addText(layout, "FAMILY CONTROL", 13f, blue, true)
-        addText(layout, title, 27f, white, true)
-        addText(layout, description, 15f, muted)
+        when (currentTab) {
+            "Контроль" -> showControl()
+            "Экранное время" -> showScreenTime()
+            "Настройки" -> showSettings()
+        }
+    }
+
+    private fun showControl() {
+        addLabel(content, "FAMILY CONTROL", 12f, blue, true)
+        addLabel(content, "Контроль", 29f, white, true)
+        addLabel(
+            content,
+            "Защита, безопасность и управление устройствами",
+            13f, muted
+        )
 
         addCard(
-            layout,
-            "📋",
-            "Статус модуля",
-            "Интерфейс подготовлен. Реальные функции будут подключаться поэтапно."
+            content,
+            "🛡 Центр защиты",
+            "Общий статус системы • демонстрационный экран"
+        ) {
+            showModule("Protection Center")
+        }
+
+        addCard(
+            content,
+            "Настройка модулей",
+            "Открой категории и настрой отдельные функции"
+        ) {
+            showCategories()
+        }
+
+        addLabel(content, "БЫСТРЫЙ ДОСТУП", 13f, blue, true)
+
+        addGrid(
+            content,
+            listOf(
+                "GeoSafe" to { showModule("Family GeoSafe") },
+                "SOS Center" to { showModule("Family SOS Center") },
+                "Family AI" to { showModule("Family AI Guardian") },
+                "Audit Center" to { showModule("Family Audit Center") }
+            )
+        )
+    }
+
+    private fun showCategories() {
+        addLabel(content, "FAMILY CONTROL", 12f, blue, true)
+        addLabel(content, "Настройка модулей", 26f, white, true)
+        addLabel(
+            content,
+            "Выбери категорию. Внутри находятся отдельные модули.",
+            13f, muted
+        )
+
+        addGrid(
+            content,
+            categories.map { category ->
+                category.first to {
+                    showCategory(category.first, category.second)
+                }
+            }
+        )
+    }
+
+    private fun showCategory(
+        name: String,
+        modules: List<String>
+    ) {
+        addLabel(content, "КАТЕГОРИЯ", 12f, blue, true)
+        addLabel(content, name, 25f, white, true)
+
+        addGrid(
+            content,
+            modules.distinct().map { module ->
+                module to { showModule(module) }
+            }
+        )
+
+        addCard(content, "← Назад", "К категориям") {
+            showCategories()
+        }
+    }
+
+    private fun showModule(name: String) {
+        addLabel(content, "FAMILY CONTROL", 12f, blue, true)
+        addLabel(content, name, 25f, white, true)
+        addLabel(
+            content,
+            "Настройки модуля",
+            15f, muted
+        )
+
+        addCard(
+            content,
+            "Статус функции",
+            "Интерфейс подготовлен. Реальная работа зависит от разрешений Android и подключения сервиса."
         ) {}
 
         addCard(
-            layout,
-            "🏠",
-            "На главную",
-            "Вернуться в Command Center"
-        ) {
-            showHome()
-        }
+            content,
+            "Права и разрешения",
+            "Настройки доступа будут подключены отдельно."
+        ) {}
 
-        setPage(layout)
+        addCard(content, "← Назад", "Вернуться к категориям") {
+            showCategories()
+        }
     }
 
-    private fun showAddChild() {
-        val layout = newPage()
-
-        addText(layout, "FAMILY CONTROL", 13f, blue, true)
-        addText(layout, "Добавить ребёнка", 28f, white, true)
-        addText(
-            layout,
-            "Создай профиль ребёнка для подключения его телефона к семейной системе.",
-            15f,
-            muted
+    private fun showScreenTime() {
+        addLabel(content, "FAMILY CONTROL", 12f, blue, true)
+        addLabel(content, "Экранное время", 27f, white, true)
+        addLabel(
+            content,
+            "Настройки времени использования устройства",
+            13f, muted
         )
 
-        addText(layout, "Имя ребёнка", 14f, white, true)
-
-        val nameInput = addInput(
-            layout,
-            "Например, Алексей",
-            InputType.TYPE_CLASS_TEXT or
-                InputType.TYPE_TEXT_FLAG_CAP_WORDS
-        )
-
-        addText(layout, "Возраст", 14f, white, true)
-
-        val ageInput = addInput(
-            layout,
-            "Укажи возраст",
-            InputType.TYPE_CLASS_NUMBER
-        )
-
-        addText(layout, "СПОСОБ ПОДКЛЮЧЕНИЯ", 13f, blue, true)
-
-        addButton(layout, "Продолжить") {
-            val name = nameInput.text.toString().trim()
-            val age = ageInput.text.toString().toIntOrNull()
-
-            if (name.isEmpty()) {
-                nameInput.error = "Введи имя ребёнка"
-                return@addButton
-            }
-
-            if (age == null || age !in 1..18) {
-                ageInput.error = "Укажи возраст от 1 до 18"
-                return@addButton
-            }
-
-            showConnectionOptions(name, age)
+        addCard(
+            content,
+            "Дневной лимит",
+            "Родитель самостоятельно задаёт допустимое время"
+        ) {
+            showModule("Дневной лимит")
         }
 
         addCard(
-            layout,
-            "🏠",
-            "На главную",
-            "Вернуться в Command Center"
+            content,
+            "Расписание",
+            "Правила по дням недели"
         ) {
-            showHome()
+            showModule("Расписание")
         }
 
-        setPage(layout)
+        addCard(
+            content,
+            "Ночной режим",
+            "Время отдыха и сна"
+        ) {
+            showModule("Ночной режим")
+        }
+
+        addCard(
+            content,
+            "Перерывы",
+            "Напоминания об отдыхе"
+        ) {
+            showModule("Перерывы")
+        }
+
+        addCard(
+            content,
+            "Статистика",
+            "Отчёты об использовании приложений"
+        ) {
+            showModule("Статистика")
+        }
+
+        addCard(
+            content,
+            "Режим управления",
+            "Мягкий • Стандартный • Строгий • Свой"
+        ) {
+            showModule("Режим управления")
+        }
     }
 
-    private fun showConnectionOptions(name: String, age: Int) {
-        val layout = newPage()
+    private fun showSettings() {
+        addLabel(content, "FAMILY CONTROL", 12f, blue, true)
+        addLabel(content, "Настройки", 27f, white, true)
 
-        addText(layout, "FAMILY CONTROL", 13f, blue, true)
-        addText(layout, "Профиль ребёнка", 27f, white, true)
-        addText(layout, "Имя: $name", 17f, white, true)
-        addText(layout, "Возраст: $age", 15f, muted)
-
-        addText(
-            layout,
-            "Выбери способ подключения детского устройства.",
-            15f,
-            muted
+        val items = listOf(
+            "Родительский аккаунт",
+            "Семья и участники",
+            "Устройства",
+            "Family Cloud и Family ID",
+            "Безопасность и PIN",
+            "Биометрия и двухфакторная защита",
+            "Роли и права родителей",
+            "Разрешения Family AI",
+            "Уведомления",
+            "Подписка",
+            "Внешний вид и язык",
+            "Данные и конфиденциальность"
         )
 
-        addCard(
-            layout,
-            "🔳",
-            "QR-код",
-            "Подготовка защищённого QR-приглашения"
-        ) {
-            showPage(
-                "Подключение по QR",
-                "Создание настоящего QR-приглашения потребует подключения Family Cloud."
-            )
-        }
-
-        addCard(
-            layout,
-            "🔑",
-            "Временный код",
-            "Одноразовое приглашение для детского телефона"
-        ) {
-            showPage(
-                "Временный код",
-                "Создание одноразового кода потребует подключения Family Cloud."
-            )
-        }
-
-        addCard(
-            layout,
-            "⬅️",
-            "Назад",
-            "Вернуться к заполнению профиля"
-        ) {
-            showAddChild()
-        }
-
-        setPage(layout)
-    }
-
-    private fun showHome() {
-        val layout = newPage()
-
-        addText(layout, "🛡 FAMILY CONTROL", 26f, white, true)
-        addText(
-            layout,
-            "COMMAND CENTER • VERSION 1.0",
-            12f,
-            blue,
-            true
-        )
-
-        addCard(
-            layout,
-            "👦",
-            "Добавить ребёнка",
-            "Создать профиль и подключить детский телефон"
-        ) {
-            showAddChild()
-        }
-
-        addText(
-            layout,
-            "ВСЕ МОДУЛИ FAMILY CONTROL",
-            17f,
-            white,
-            true
-        )
-
-        addText(
-            layout,
-            "Выбери категорию и открой нужный модуль.",
-            13f,
-            muted
-        )
-
-        for ((groupName, modules) in moduleGroups) {
-            addText(layout, groupName, 13f, blue, true)
-
-            for (moduleName in modules) {
-                addCard(
-                    layout,
-                    "🛡",
-                    moduleName,
-                    "Открыть страницу модуля"
-                ) {
-                    showPage(
-                        moduleName,
-                        "Модуль включён в архитектуру Family Control. Реальные функции и синхронизация будут подключаться поэтапно."
-                    )
-                }
+        items.forEach { item ->
+            addCard(content, item, "Открыть настройки") {
+                showModule(item)
             }
         }
-
-        addText(
-            layout,
-            "FAMILY CONTROL • CORE 1.0",
-            11f,
-            muted
-        )
-
-        setPage(layout)
     }
 }
