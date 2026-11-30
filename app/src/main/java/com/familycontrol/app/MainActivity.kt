@@ -1010,7 +1010,26 @@ class MainActivity : Activity() {
                     val remaining = if(limit>0) (limit*60000L-total).coerceAtLeast(0L) else null
                     val details = when(name) {
                         "Family AI Reasoning" -> "Основание: суммарная оценка Android сопоставляется с дневным лимитом. Остаток: "+(remaining?.let { formatUsage(it) } ?: "лимит не задан")
-                        "Family AI Coach" -> "План: согласовать учебные задачи, время отдыха и регулярные перерывы. Изменения правил только по решению родителя."
+                        "Family AI Coach" -> buildString {
+                            append("План на оставшуюся часть дня:\n")
+                            when {
+                                LimitRules.resting(aiPrefs) -> append("Сейчас действует расписание отдыха. Предпочтите занятия без экрана.\n")
+                                LimitRules.schoolActive(aiPrefs) -> append("Сейчас школьный режим. Сосредоточьтесь на учебных задачах и согласованных приложениях.\n")
+                                remaining == null -> append("Дневной лимит не задан. Согласуйте время для учёбы, общения и отдыха.\n")
+                                remaining == 0L -> append("Дневной лимит достигнут. Обсудите необходимые задачи и дополнительное время с родителем.\n")
+                                else -> {
+                                    append("Остаток дневного лимита: "+formatUsage(remaining)+".\n")
+                                    append("Начните с необходимых задач; оставшееся время распределите по согласованию с родителем.\n")
+                                }
+                            }
+                            if (aiPrefs.getBoolean("rest_enabled",false)) {
+                                val start = aiPrefs.getInt("rest_start",1260).coerceIn(0,1439)
+                                val end = aiPrefs.getInt("rest_end",420).coerceIn(0,1439)
+                                fun clock(m: Int) = java.lang.String.format(java.util.Locale.ROOT,"%02d:%02d",m/60,m%60)
+                                append("Настроенное окно отдыха: "+clock(start)+"–"+clock(end)+". Действует в выбранные родителем дни.\n")
+                            }
+                            append("Предусмотрите перерывы и занятия без экрана. Это предложение, а не новое ограничение.")
+                        }
                         "Family AI Recommendations" -> buildString {
                             append("Наблюдения за сегодня:\n")
                             if (limit > 0) {
