@@ -1583,13 +1583,13 @@ class MainActivity : Activity() {
     }
 
     private fun showSettings() {
-        val pending = aiPrefs.getInt("extra_request",0)
+        val pending = aiPrefs.getInt("extra_request",0).takeIf { aiPrefs.getString("extra_request_day","") == LimitRules.dateKey(Calendar.getInstance()) } ?: 0
         if (pending > 0) addCard(content,"Запрос дополнительного времени","$pending мин · ожидает решения","◷") {
             android.app.AlertDialog.Builder(this).setTitle("Запрос: $pending мин").setMessage("Одобрить добавление времени к дневному лимиту на сегодня?")
                 .setPositiveButton("Одобрить") { _,_ ->
                     val day = LimitRules.dateKey(Calendar.getInstance())
                     val old = if(aiPrefs.getString("extra_day","")==day) aiPrefs.getInt("extra_minutes",0) else 0
-                    aiPrefs.edit().putString("extra_day",day).putInt("extra_minutes",(old+pending).coerceAtMost(1440)).remove("extra_request").apply()
+                    aiPrefs.edit().putString("extra_day",day).putInt("extra_minutes",(old+pending).coerceAtMost(1440)).remove("extra_request").remove("extra_request_day").apply()
                     renderTab()
                 }.setNegativeButton("Отклонить") { _,_ -> aiPrefs.edit().remove("extra_request").apply(); renderTab() }.show()
         }
@@ -1821,19 +1821,18 @@ class MainActivity : Activity() {
         if (usage != null && limit > 0 && usage >= limit*60000L) {
             addLabel(content,"Доступное время закончилось",24f,orange,true)
         }
-        val pending = aiPrefs.getInt("extra_request",0)
+        val pending = aiPrefs.getInt("extra_request",0).takeIf { aiPrefs.getString("extra_request_day","") == LimitRules.dateKey(Calendar.getInstance()) } ?: 0
         if (pending > 0) addLabel(content,"Ожидает подтверждения: $pending мин",15f,blue)
         addCard(content,"Запросить дополнительное время","Требуется подтверждение родителя","◷") {
             val durations = intArrayOf(5,15,30,60)
             android.app.AlertDialog.Builder(this).setTitle("Дополнительное время")
                 .setItems(arrayOf("5 минут","15 минут","30 минут","60 минут")) { _, index ->
-                    aiPrefs.edit().putInt("extra_request",durations[index]).apply()
+                    aiPrefs.edit().putInt("extra_request",durations[index]).putString("extra_request_day",LimitRules.dateKey(Calendar.getInstance())).apply()
                     showChildMode()
                 }.setNegativeButton("Отмена",null).show()
         }
         val extra = aiPrefs.getLong("extra_until",0L)-System.currentTimeMillis()
         if(extra>0) addLabel(content,"Дополнительное время: "+formatUsage(extra),18f,green,true)
-        addCard(content,"Дополнительное время","Запросить у родителя","◷") { requestExtraTime() }
         addCard(content,"Родительский режим","Вход по PIN","◇") { unlockParentMode() }
     }
 
