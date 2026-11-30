@@ -188,24 +188,34 @@ object ManagedLimitRunner {
     }
 
     private fun scheduleSchoolBoundary(context: android.content.Context) {
-        val prefs=context.getSharedPreferences("family_rules",0)
-        val scheduler=context.getSystemService(android.content.Context.JOB_SCHEDULER_SERVICE) as android.app.job.JobScheduler
+        val prefs = context.getSharedPreferences("family_rules",0)
+        val scheduler = context.getSystemService(android.content.Context.JOB_SCHEDULER_SERVICE) as android.app.job.JobScheduler
         scheduler.cancel(4202)
-        if (!prefs.getBoolean("child_mode",false)) return
-        val now=Calendar.getInstance()
-        val probe=now.clone() as Calendar
-        val active=LimitRules.schoolActive(prefs,now)
-        probe.set(Calendar.SECOND,0)
-        probe.set(Calendar.MILLISECOND,0)
-        var delay: Long?=null
-        for(i in 1..10081) {
-            probe.add(Calendar.MINUTE,1)
-            if(LimitRules.schoolActive(prefs,probe)!=active) {
-                delay=(probe.timeInMillis-now.timeInMillis).coerceAtLeast(1000L)
-                break
-            }
+        if (!prefs.getBoolean("child_mode",false) || !DevicePolicyBridge(context).ready()) return
+
+        val now = Calendar.getInstance()
+        val probe = (now.clone() as Calendar).apply {
+            set(Calendar.SECOND,0)
+            set(Calendar.MILLISECOND,0)
+            if (timeInMillis <= now.timeInMillis) add(Calendar.MINUTE,1)
         }
-        val wait=delay ?: return
+        val initialSchool = LimitRules.schoolActive(prefs,now)
+        val initialRest = LimitRules.resting(prefs,now)
+        var nextBoundary: Long? = null
+        repeat(10081) {
+            if (LimitRules.schoolActive(prefs,probe) != initialSchool ||
+                LimitRules.resting(prefs,probe) != initialRest) {
+                nextBoundary = probe.timeInMillis
+                return@repeat
+            }
+            if (nextBoundary == null) probe.add(Calendar.MINUTE,1)
+        }
+        val temporary = listOf("school_pause_until","extra_until")
+            .map { prefs.getLong(it,0L) }
+            .filter { it > now.timeInMillis }
+            .minOrNull()
+        val next = listOfNotNull(nextBoundary,temporary).minOrNull() ?: return
+        val wait = (next-now.timeInMillis).coerceAtLeast(1000L)
         scheduler.schedule(android.app.job.JobInfo.Builder(4202,android.content.ComponentName(context,LimitCheckJob::class.java))
             .setMinimumLatency(wait).setOverrideDeadline(wait+60000L).build())
     }
