@@ -109,4 +109,21 @@ class LimitRulesTest {
         assertNull(LimitRules.restriction(p, "study", false, false, time(30, 20)))
         assertEquals(LimitRules.Reason.SCHOOL,LimitRules.restriction(p, "game", false, false, time(30, 20)))
     }
+    @Test fun overnightSchoolScheduleUsesPreviousEnabledDay() {
+        val p = prefs(
+            "school_enabled" to true, "school_day_0" to true, "school_day_1" to false,
+            "school_start_0" to 1320, "school_end_0" to 120
+        )
+        assertTrue(LimitRules.schoolActive(p,time(30,23)))
+        assertTrue(LimitRules.schoolActive(p,time(30,23).apply { add(Calendar.HOUR_OF_DAY,2) }))
+        assertFalse(LimitRules.schoolActive(p,time(30,23).apply { add(Calendar.HOUR_OF_DAY,3) }))
+    }
+
+    @Test fun zeroLengthSchoolWindowDoesNotBlockApps() {
+        val p = prefs("child_mode" to true,"school_enabled" to true,
+            "school_start_0" to 600,"school_end_0" to 600)
+        assertFalse(LimitRules.schoolActive(p,time(30,10)))
+        assertNull(LimitRules.restriction(p,"study",false,false,time(30,10)))
+    }
+
 }
