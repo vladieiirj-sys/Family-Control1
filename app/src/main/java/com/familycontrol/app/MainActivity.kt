@@ -443,12 +443,15 @@ class MainActivity : Activity() {
             }
 
             item.addView(
-                vectorIcon(tab.first, if (selected) blue else muted),
-                LinearLayout.LayoutParams(dp(32), dp(32))
+                vectorIcon(tab.first, if (selected) blue else muted).apply {
+                    setPadding(0, 0, 0, 0)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                },
+                LinearLayout.LayoutParams(dp(28), dp(28))
             )
 
             item.addView(
-                text(tab.second, 10f, if (selected) blue else muted, selected)
+                text(tab.second, 12f, if (selected) blue else muted, selected)
                     .apply { gravity = Gravity.CENTER }
             )
 
@@ -481,7 +484,7 @@ class MainActivity : Activity() {
         }
         val usage = if (hasUsageAccess()) try { getTodayUsage() } catch (e: Exception) { null } else null
         addLabel(hero, "СЕГОДНЯ · ЭКРАННОЕ ВРЕМЯ", 12f, blue, true)
-        addLabel(hero, if (usage.isNullOrEmpty()) "—" else formatUsage(usage.sumOf { it.totalTimeInForeground }), 38f, white, true)
+        addLabel(hero, ManagedLimitRunner.elapsedToday(this)?.let { formatUsage(it) } ?: "—", 38f, white, true)
         val limit = aiPrefs.getInt("limit_minutes", 0)
         addLabel(hero, if (limit > 0) "Дневной лимит: $limit мин · без блокировки" else "Дневной лимит не задан", 13f, muted)
         content.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16); bottomMargin = dp(16) })
@@ -1095,12 +1098,25 @@ class MainActivity : Activity() {
             }
             val total = usage.sumOf { it.totalTimeInForeground }
 
-            addCard(
-                content,
-                "Суммарное время приложений",
-                if (usage.isEmpty()) "Нет данных" else formatUsage(total),
-                "⏱"
-            ) {}
+            val elapsed = ManagedLimitRunner.elapsedToday(this)
+            val limit = LimitRules.dailyMinutes(aiPrefs)
+            val summary = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = shape(card, 24)
+                setPadding(dp(20), dp(18), dp(20), dp(18))
+            }
+            addLabel(summary, "Сегодня · "+java.text.SimpleDateFormat("d MMMM", java.util.Locale("ru")).format(java.util.Date()), 14f, muted)
+            addLabel(summary, elapsed?.let { formatUsage(it) } ?: "Нет данных", 36f, white, true)
+            if (limit > 0 && elapsed != null) {
+                val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+                bar.max = limit
+                bar.progress = (elapsed / 60000L).toInt().coerceIn(0, limit)
+                bar.progressTintList = android.content.res.ColorStateList.valueOf(blue)
+                summary.addView(bar, LinearLayout.LayoutParams(-1, dp(12)))
+                addLabel(summary, "Дневной лимит: "+formatUsage(limit*60000L), 14f, muted)
+                addLabel(summary, if (elapsed >= limit*60000L) "Лимит исчерпан" else "Осталось "+formatUsage(limit*60000L-elapsed), 14f, if (elapsed >= limit*60000L) orange else blue, true)
+            } else addLabel(summary, "Дневной лимит не задан или нет данных", 14f, muted)
+            content.addView(summary, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(16) })
 
             addLabel(
                 content,
@@ -1115,7 +1131,7 @@ class MainActivity : Activity() {
                     13f, muted
                 )
             } else {
-                usage.take(10).forEach { item ->
+                usage.forEach { item ->
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
