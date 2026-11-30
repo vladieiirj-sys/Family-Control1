@@ -1711,27 +1711,57 @@ class MainActivity : Activity() {
         val available = manager?.canAuthenticate(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG) ==
             android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS
         addLabel(content,if(available) "Надёжная биометрия доступна" else "Надёжная биометрия недоступна или не настроена",15f,if(available) blue else orange,true)
-        if (available) addCard(content,"Проверить биометрию","Системное окно Android","◇") {
-            val signal = android.os.CancellationSignal()
-            val prompt = android.hardware.biometrics.BiometricPrompt.Builder(this)
-                .setTitle("Family Control")
-                .setSubtitle("Проверка биометрической авторизации")
-                .setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG)
-                .setNegativeButton("Отмена",mainExecutor) { _,_ -> signal.cancel() }
-                .build()
-            prompt.authenticate(signal,mainExecutor,object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: android.hardware.biometrics.BiometricPrompt.AuthenticationResult) {
-                    if (!isFinishing && !isDestroyed && !aiPrefs.getBoolean("child_mode",false))
-                        Toast.makeText(this@MainActivity,"Биометрия подтверждена",Toast.LENGTH_SHORT).show()
+        val enabled = aiPrefs.getBoolean("parent_biometric",false)
+        addLabel(content,if(enabled) "Дополнительная проверка включена" else "Дополнительная проверка выключена",14f,muted)
+        if (available && !enabled) addCard(content,"Включить биометрию","После правильного PIN","◇") {
+            authenticateParentBiometric {
+                if (!aiPrefs.getBoolean("child_mode",false)) {
+                    aiPrefs.edit().putBoolean("parent_biometric",true).apply()
+                    showBiometricSettings()
                 }
-                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                    if (!isFinishing && !isDestroyed) Toast.makeText(this@MainActivity,errString,Toast.LENGTH_SHORT).show()
-                }
-            })
+            }
+        }
+        if (enabled) addCard(content,"Отключить биометрию","Оставить только PIN","◇") {
+            aiPrefs.edit().remove("parent_biometric").apply()
+            showBiometricSettings()
         }
         addCard(content,"Настройки Android","Регистрация биометрии","◇") {
             runCatching { startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
         }
+    }
+
+    private fun authenticateParentBiometric(onSuccess: () -> Unit) {
+        if (android.os.Build.VERSION.SDK_INT < 30) return
+        val manager = getSystemService(android.hardware.biometrics.BiometricManager::class.java)
+        if (manager?.canAuthenticate(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG) !=
+            android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS) {
+            Toast.makeText(this,"Биометрия недоступна",Toast.LENGTH_LONG).show()
+            return
+        }
+        val signal = android.os.CancellationSignal()
+        runCatching {
+            android.hardware.biometrics.BiometricPrompt.Builder(this)
+                .setTitle("Family Control")
+                .setSubtitle("Дополнительная проверка родителя")
+                .setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                .setNegativeButton("Отмена",mainExecutor) { _,_ -> signal.cancel() }
+                .build().authenticate(signal,mainExecutor,object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: android.hardware.biometrics.BiometricPrompt.AuthenticationResult) {
+                        if (!isFinishing && !isDestroyed) onSuccess()
+                    }
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                        if (!isFinishing && !isDestroyed) Toast.makeText(this@MainActivity,errString,Toast.LENGTH_SHORT).show()
+                    }
+                })
+        }.onFailure { Toast.makeText(this,"Не удалось открыть биометрию",Toast.LENGTH_LONG).show() }
+    }
+
+    private fun completeParentUnlock() {
+        if (!aiPrefs.getBoolean("child_mode",false)) return
+        aiPrefs.edit().putBoolean("child_mode",false).remove("pin_failures").remove("pin_retry_after").apply()
+        reconcileManagedLimits()
+        currentTab = "Настройки"
+        showMain()
     }
 
     private fun setupChildMode() {
@@ -1852,10 +1882,14 @@ class MainActivity : Activity() {
                     java.security.MessageDigest.isEqual(pinHash(pin.text.toString(),salt).toByteArray(),expected.toByteArray())
                 }.getOrDefault(false)
                 if(valid) {
-                    aiPrefs.edit().putBoolean("child_mode",false).remove("pin_failures").remove("pin_retry_after").apply()
-                    reconcileManagedLimits()
-                    currentTab = "Настройки"
-                    showMain()
+                    if (aiPrefs.getBoolean("parent_biometric",false)) {
+                        android.app.AlertDialog.Builder(this)
+                            .setTitle("Дополнительная проверка")
+                            .setMessage("PIN подтверждён. Используйте биометрию или резервный вход по PIN, если датчик недоступен.")
+                            .setPositiveButton("Биометрия") { _,_ -> authenticateParentBiometric { completeParentUnlock() } }
+                            .setNeutralButton("Вход по PIN") { _,_ -> completeParentUnlock() }
+                            .setNegativeButton("Отмена",null).show()
+                    } else completeParentUnlock()
                 } else {
                     val failures = aiPrefs.getInt("pin_failures",0)+1
                     val edit = aiPrefs.edit().putInt("pin_failures",failures)
