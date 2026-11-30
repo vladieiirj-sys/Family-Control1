@@ -2,15 +2,18 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 
 const port = Number(process.env.PORT || 8080);
-const apiKey = process.env.OPENAI_API_KEY;
+const provider = process.env.AI_PROVIDER || 'proxyapi';
+const apiKey = provider === 'proxyapi' ? process.env.PROXYAPI_API_KEY : process.env.OPENAI_API_KEY;
+const providerUrl = provider === 'proxyapi' ? 'https://api.proxyapi.ru/v1/chat/completions' : 'https://api.openai.com/v1/responses';
 const accessToken = process.env.FAMILY_AI_ACCESS_TOKEN;
-const model = process.env.OPENAI_MODEL || 'gpt-4.1-mini';
+const model = process.env.AI_MODEL || (provider === 'proxyapi' ? 'openai/gpt-5.6-luna' : 'gpt-4.1-mini');
 const maxOutputTokens = Math.min(800, Math.max(100, Number(process.env.MAX_OUTPUT_TOKENS || 450)));
 const requestsPerHour = Math.min(120, Math.max(1, Number(process.env.REQUESTS_PER_HOUR || 20)));
 const usage = new Map();
 
+if (!['proxyapi','openai'].includes(provider)) throw new Error('Unsupported AI_PROVIDER');
 if (!apiKey || !accessToken || accessToken.length < 24) {
-  throw new Error('Set OPENAI_API_KEY and a random FAMILY_AI_ACCESS_TOKEN (24+ characters).');
+  throw new Error('Set provider API key and a random FAMILY_AI_ACCESS_TOKEN (24+ characters).');
 }
 
 const systemPrompt = `Ты Family AI, дружелюбный помощник в приложении семейного контроля.
@@ -70,26 +73,24 @@ const server = http.createServer(async (req, res) => {
     const timeout = setTimeout(() => controller.abort(), 25000);
     let response;
     try {
-      response = await fetch('https://api.openai.com/v1/responses', {
+      response = await fetch(providerUrl, {
         method: 'POST',
         signal: controller.signal,
         headers: {
           Authorization: `Bearer ${apiKey}`,
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({
-          model,
-          instructions: systemPrompt,
-          input: messages,
-          max_output_tokens: maxOutputTokens,
-          store: false
-        })
+        body: JSON.stringify(provider === 'proxyapi'
+          ? { model, messages: [{ role: 'system', content: systemPrompt }, ...messages], max_completion_tokens: maxOutputTokens }
+          : { model, instructions: systemPrompt, input: messages, max_output_tokens: maxOutputTokens, store: false })
       });
     } finally { clearTimeout(timeout); }
     if (!response.ok) return json(res, 502, { error: 'AI provider unavailable', status: response.status });
     const result = await response.json();
-    const reply = (result.output || []).flatMap(item => item.content || [])
-      .filter(item => item.type === 'output_text').map(item => item.text || '').join('\n').trim();
+    const reply = (provider === 'proxyapi'
+      ? (result.choices?.[0]?.message?.content || '')
+      : (result.output || []).flatMap(item => item.content || [])
+          .filter(item => item.type === 'output_text').map(item => item.text || '').join('\n')).trim();
     if (!reply) return json(res, 502, { error: 'AI returned no text' });
     return json(res, 200, { reply: reply.slice(0, 6000) });
   } catch {
