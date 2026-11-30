@@ -1255,7 +1255,7 @@ class MainActivity : Activity() {
         val fresh = statisticsCacheDate == dateKey &&
             android.os.SystemClock.elapsedRealtime() - statisticsCacheAt < 60_000L
         val cached = if (fresh) statisticsCache else emptyMap()
-        val offsets = (period - 1) downTo 0
+        val offsets = (if (period == 365) 364 else period * 2) downTo 0
         if (offsets.all { cached.containsKey(it) }) {
             render(offsets.associateWith { cached[it] })
             return
@@ -1283,7 +1283,8 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun renderUsageHistory(history: LinearLayout, week: Map<Int, ManagedLimitRunner.DayUsage?>) {
+    private fun renderUsageHistory(history: LinearLayout, allDays: Map<Int, ManagedLimitRunner.DayUsage?>) {
+            val week = allDays.filterKeys { it < statisticsPeriod }
             val selectedDay = week[statisticsDay]
             val result = selectedDay?.apps?.map { DailyUsage(it.key,it.value) }?.sortedByDescending { it.totalTimeInForeground }
             addLabel(history, "Последние $statisticsPeriod дней", 20f, white, true)
@@ -1291,6 +1292,26 @@ class MainActivity : Activity() {
             addLabel(history,"За период: "+formatUsage(recorded.sumOf { it.elapsed }),18f,white,true)
             addLabel(history,"Дней с зафиксированным использованием: ${recorded.size} из ${week.size}",13f,muted)
             if (recorded.isNotEmpty()) addLabel(history,"Среднее за дни с использованием: "+formatUsage(recorded.sumOf { it.elapsed } / recorded.size),14f,blue)
+            if (statisticsPeriod == 7 || statisticsPeriod == 30) {
+                val n = statisticsPeriod
+                val recent = (1..n).mapNotNull { allDays[it]?.elapsed?.takeIf { value -> value > 0L } }
+                val earlier = (n+1..n*2).mapNotNull { allDays[it]?.elapsed?.takeIf { value -> value > 0L } }
+                val comparison = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = shape(card,16)
+                    setPadding(dp(16),dp(12),dp(16),dp(12))
+                }
+                addLabel(comparison,"Сравнение периодов",18f,white,true)
+                addLabel(comparison,"Последние $n завершённых дней: "+formatUsage(recent.sum())+" · ${recent.size}/$n",14f,muted)
+                addLabel(comparison,"Предыдущие $n дней: "+formatUsage(earlier.sum())+" · ${earlier.size}/$n",14f,muted)
+                if (recent.size == n && earlier.size == n && earlier.sum() > 0L) {
+                    val change = (recent.sum()-earlier.sum()) * 100.0 / earlier.sum()
+                    addLabel(comparison,java.lang.String.format(java.util.Locale("ru"),"Изменение: %+.1f%%",change),18f,blue,true)
+                } else {
+                    addLabel(comparison,"Недостаточно данных для достоверного сравнения. Сегодня не учитывается.",13f,muted)
+                }
+                history.addView(comparison,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(12) })
+            }
             val chart = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
             val peak = week.values.mapNotNull { it?.elapsed }.maxOrNull()?.coerceAtLeast(1L) ?: 1L
             for ((day, data) in week.filterKeys { statisticsPeriod != 365 || it % 7 == 0 || it == statisticsDay }) {
