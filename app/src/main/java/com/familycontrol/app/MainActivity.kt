@@ -877,6 +877,15 @@ class MainActivity : Activity() {
             setText(aiPrefs.getString("ai_gateway_url","").orEmpty())
         }
         content.addView(address)
+        val tokenField = EditText(this).apply {
+            hint="Токен доступа к вашему серверу"
+            setSingleLine(true)
+            inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setTextColor(white)
+            setHintTextColor(muted)
+            setText(aiPrefs.getString("ai_gateway_token","").orEmpty())
+        }
+        content.addView(tokenField)
         val toggle = Switch(this).apply {
             text="Использовать онлайн-ИИ"
             setTextColor(white)
@@ -886,10 +895,11 @@ class MainActivity : Activity() {
         addLabel(content,"При включении текст вопросов и часть истории отправляются на указанный сервер. Не отправляйте сюда пароли и конфиденциальные данные. Для семейного использования сервер должен проверять авторизацию, ограничивать запросы и соблюдать требования к детским данным.",13f,muted)
         addCard(content,"Сохранить настройки","Без хранения API-ключа на телефоне","✓") {
             val url=address.text.toString().trim()
-            if(toggle.isChecked && (!url.startsWith("https://") || runCatching { java.net.URL(url).host.isNullOrBlank() }.getOrDefault(true))) {
-                Toast.makeText(this,"Нужен корректный HTTPS-адрес",Toast.LENGTH_LONG).show()
+            if(toggle.isChecked && (!url.startsWith("https://") || runCatching { java.net.URL(url).host.isNullOrBlank() }.getOrDefault(true) || tokenField.text.length < 24)) {
+                Toast.makeText(this,"Нужны HTTPS-адрес и токен сервера (24+ символа)",Toast.LENGTH_LONG).show()
             } else {
                 aiPrefs.edit().putString("ai_gateway_url",url)
+                    .putString("ai_gateway_token",tokenField.text.toString())
                     .putBoolean("ai_online_enabled",toggle.isChecked).apply()
                 showAiChat()
             }
@@ -947,7 +957,7 @@ class MainActivity : Activity() {
                         } + ("user" to question)
                     val progress = android.app.ProgressDialog.show(this,"Family AI","Ожидаем ответ сервера…",true,false)
                     Thread {
-                        val response = runCatching { OnlineAiClient.ask(endpoint,pairs) }
+                        val response = runCatching { OnlineAiClient.ask(endpoint,aiPrefs.getString("ai_gateway_token","").orEmpty(),pairs) }
                         runOnUiThread {
                             if (!isFinishing && !isDestroyed) {
                                 progress.dismiss()
