@@ -981,6 +981,13 @@ class MainActivity : Activity() {
             addLabel(content,"Анализ отключён родительскими полномочиями AI.",15f,muted)
             return
         }
+        if (name == "Family AI Reports" && hasUsageAccess() && !aiPrefs.getBoolean("child_mode",false)) {
+            for (period in listOf(7,30)) {
+                addCard(content,"Отчёт за $period дней","Завершённые дни · локальный анализ","📊") {
+                    showPeriodReport(period)
+                }
+            }
+        }
         if (!hasUsageAccess()) {
             addCard(content, "Разрешить статистику", "Открыть настройки Android", "🔑") { openUsageAccessSettings() }
         } else {
@@ -1015,6 +1022,47 @@ class MainActivity : Activity() {
         }
         addCard(content, "Последний анализ", "Локальный журнал", "📋") { showFamilyAi("Журнал решений AI") }
         addCard(content, "Дневной лимит", "Настройка родителем", "⏱") { showLimitEditor() }
+    }
+
+    private fun showPeriodReport(period: Int) {
+        if (aiPrefs.getBoolean("child_mode",false) || !aiPrefs.getBoolean("ai_allow_usage",true) ||
+            !aiPrefs.getBoolean("ai_allow_reports",true) || !hasUsageAccess()) return
+        val origin = content
+        val date = statisticsDateKey()
+        val progress = android.app.ProgressDialog(this).apply {
+            setMessage("Подготовка локального отчёта…")
+            setCancelable(true)
+            show()
+        }
+        val appContext = applicationContext
+        Thread {
+            val days = (1..period).mapNotNull { ManagedLimitRunner.dayUsage(appContext,it)?.takeIf { d -> d.elapsed > 0L } }
+            val totals = mutableMapOf<String,Long>()
+            days.forEach { d -> d.apps.forEach { (pkg,time) -> totals[pkg] = (totals[pkg] ?: 0L) + time } }
+            runOnUiThread {
+                if (isFinishing || isDestroyed || !progress.isShowing) return@runOnUiThread
+                progress.dismiss()
+                if (content !== origin || statisticsDateKey() != date || aiPrefs.getBoolean("child_mode",false) ||
+                    !aiPrefs.getBoolean("ai_allow_usage",true) || !aiPrefs.getBoolean("ai_allow_reports",true) || !hasUsageAccess()) return@runOnUiThread
+                val report = buildString {
+                    append("Завершённых дней с данными: ${days.size} из $period\n")
+                    if (days.isEmpty()) {
+                        append("Недостаточно данных.\n")
+                    } else {
+                        append("Зафиксированное экранное время: "+formatUsage(days.sumOf { it.elapsed })+"\n")
+                        append("Среднее за дни с использованием: "+formatUsage(days.sumOf { it.elapsed } / days.size)+"\n")
+                        append("\nТоп приложений:\n")
+                        totals.entries.sortedByDescending { it.value }.take(5).forEach { (pkg,time) ->
+                            append(getAppLabel(pkg)+": "+formatUsage(time)+"\n")
+                        }
+                    }
+                    if (days.size < period) append("\nИстория неполная; отсутствующие дни не считаются нулевыми.\n")
+                    append("\nРекомендация: обсудите распорядок и перерывы с ребёнком. Время использования не определяет содержание занятий. Правила не изменены.")
+                }
+                android.app.AlertDialog.Builder(this).setTitle("Family AI — $period дней")
+                    .setMessage(report).setPositiveButton("Закрыть",null).show()
+            }
+        }.start()
     }
 
     // СТАТИСТИКА ИСПОЛЬЗОВАНИЯ
