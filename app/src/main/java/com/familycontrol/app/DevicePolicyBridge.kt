@@ -10,6 +10,11 @@ import android.os.Build
 class DevicePolicyBridge(private val context: Context) {
     private val manager = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
     private val admin = ComponentName(context, FamilyAdminReceiver::class.java)
+    fun adminActive(): Boolean = manager.isAdminActive(admin)
+    fun activationIntent(): Intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+        .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
+        .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Family Control: разрешение на блокировку экрана по правилам родителя. Можно отключить в настройках Android.")
+    fun lockScreen(): Boolean = adminActive() && runCatching { manager.lockNow(); true }.getOrDefault(false)
     fun ready(): Boolean = Build.VERSION.SDK_INT >= 24 && manager.isDeviceOwnerApp(context.packageName)
     fun eligible(pkg: String): Boolean {
         if (pkg == context.packageName) return false
