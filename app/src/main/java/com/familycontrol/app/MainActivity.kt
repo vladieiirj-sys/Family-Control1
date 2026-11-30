@@ -1180,6 +1180,9 @@ class MainActivity : Activity() {
                     bar.progressTintList = android.content.res.ColorStateList.valueOf(blue)
                     info.addView(bar, LinearLayout.LayoutParams(-1, dp(6)))
                     row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+                    row.addView(text("›", 24f, muted))
+                    row.isFocusable = true
+                    row.setOnClickListener { showAppStatistics(item.packageName) }
                     content.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
                 }
             }
@@ -1240,6 +1243,42 @@ class MainActivity : Activity() {
         ) {
             showModule("Статистика")
         }
+    }
+
+    private fun showAppStatistics(pkg: String) {
+        if (aiPrefs.getBoolean("child_mode", false)) { showChildMode(); return }
+        content.removeAllViews()
+        addCard(content, "Назад", "Экранное время", "‹") { showScreenTime() }
+        val icon = ImageView(this)
+        try { icon.setImageDrawable(packageManager.getApplicationIcon(pkg)) }
+        catch (e: Exception) { icon.setImageResource(android.R.drawable.sym_def_app_icon) }
+        content.addView(icon, LinearLayout.LayoutParams(dp(64),dp(64)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        addLabel(content, getAppLabel(pkg), 28f, white, true)
+        val week = (6 downTo 0).associateWith { ManagedLimitRunner.dayUsage(this,it) }
+        val values = week.mapValues { (_, data) -> data?.let { it.apps[pkg] ?: 0L } }
+        val known = values.values.filterNotNull()
+        addLabel(content, "За последние 7 дней", 14f, muted)
+        addLabel(content, if (known.isEmpty()) "Нет данных" else formatUsage(known.sum()), 34f, white, true)
+        val peak = known.maxOrNull()?.coerceAtLeast(1L) ?: 1L
+        for ((day, duration) in values) {
+            val date = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR,-day) }
+            val label = java.text.SimpleDateFormat("EEE, d MMM",java.util.Locale("ru")).format(date.time)
+            addLabel(content, label + " · " + (duration?.let { formatUsage(it) } ?: "Нет данных"), 14f, white)
+            val bar = ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal)
+            bar.max = 100
+            bar.progress = ((duration ?: 0L)*100/peak).toInt().coerceIn(0,100)
+            bar.progressTintList = android.content.res.ColorStateList.valueOf(blue)
+            content.addView(bar,LinearLayout.LayoutParams(-1,dp(8)).apply { bottomMargin = dp(8) })
+        }
+        val mode = aiPrefs.getString("app_mode_"+pkg,"unlimited")
+        val status = when(mode) {
+            "blocked" -> "Запрещено правилами"
+            "limited" -> formatUsage(aiPrefs.getInt("app_minutes_"+pkg,60)*60000L)
+            else -> "Без индивидуального лимита"
+        }
+        addCard(content,"Лимит приложения",status,"◷") { showAppLimits() }
+        addLabel(content,"История зависит от доступных событий Android. Общий дневной лимит применяется отдельно.",13f,muted)
+        (content.parent as? ScrollView)?.scrollTo(0,0)
     }
 
     private fun showSettings() {
