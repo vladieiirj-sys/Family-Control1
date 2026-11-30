@@ -893,7 +893,9 @@ class MainActivity : Activity() {
                     intent == "report" && !aiPrefs.getBoolean("ai_allow_reports",true) -> "Родитель отключил отчёты AI."
                     intent == "limit" -> {
                         val limit = LimitRules.dailyMinutes(aiPrefs)
-                        val usage = if (aiPrefs.getBoolean("ai_allow_usage",true) && hasUsageAccess()) runCatching { getTodayUsage()?.sumOf { it.totalTimeInForeground } }.getOrNull() else null
+                        val usage = if (aiPrefs.getBoolean("ai_allow_usage", true)) {
+                            ManagedLimitRunner.elapsedToday(this)
+                        } else null
                         if (limit == 0) "Дневной лимит не задан." else "Лимит сегодня: " + formatUsage(limit*60000L) +
                             (usage?.let { ". Осталось примерно: "+formatUsage((limit*60000L-it).coerceAtLeast(0L)) } ?: ". Статистика недоступна.")
                     }
@@ -1097,7 +1099,7 @@ class MainActivity : Activity() {
         addLabel(content, "Экранное время", 27f, white, true)
         addLabel(
             content,
-            "Оценка использования текущего телефона за сегодня",
+            "История использования этого телефона",
             13f, muted
         )
 
@@ -1132,35 +1134,7 @@ class MainActivity : Activity() {
             content.addView(periods)
             val history = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             content.addView(history)
-            val period = statisticsPeriod
-            val dateKey = statisticsDateKey()
-            val fresh = statisticsCacheDate == dateKey &&
-                android.os.SystemClock.elapsedRealtime() - statisticsCacheAt < 60000L
-            val cached = if (fresh) statisticsCache else emptyMap()
-            if ((0 until period).all { cached.containsKey(it) }) {
-                renderUsageHistory(history,(period-1 downTo 0).associateWith { cached[it] })
-            } else {
-                addLabel(history,"Загрузка статистики…",14f,muted)
-                val appContext = applicationContext
-                Thread {
-                    val week = (period-1 downTo 0).associateWith { day ->
-                        if (cached.containsKey(day)) cached[day] else ManagedLimitRunner.dayUsage(appContext,day)
-                    }
-                    runOnUiThread {
-                        if (isFinishing || isDestroyed || history.parent !== content || !history.isAttachedToWindow) return@runOnUiThread
-                        if (!hasUsageAccess() || statisticsDateKey() != dateKey) {
-                            clearStatisticsCache()
-                            showScreenTime()
-                            return@runOnUiThread
-                        }
-                        statisticsCache = cached + week
-                        statisticsCacheDate = dateKey
-                        statisticsCacheAt = if (fresh) statisticsCacheAt else android.os.SystemClock.elapsedRealtime()
-                        history.removeAllViews()
-                        renderUsageHistory(history,week)
-                    }
-                }.start()
-            }
+            loadUsageHistory(history, statisticsPeriod) { days -> renderUsageHistory(history, days) }
         }
 
         addLabel(content, "НАСТРОЙКИ КОНТРОЛЯ", 13f, blue, true)
@@ -1211,6 +1185,50 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun loadUsageHistory(
+        container: LinearLayout,
+        period: Int,
+        render: (Map<Int, ManagedLimitRunner.DayUsage?>) -> Unit
+    ) {
+        container.removeAllViews()
+        if (!hasUsageAccess()) {
+            clearStatisticsCache()
+            addLabel(container, "Разреши доступ к статистике в настройках Android.", 14f, orange)
+            return
+        }
+
+        val dateKey = statisticsDateKey()
+        val fresh = statisticsCacheDate == dateKey &&
+            android.os.SystemClock.elapsedRealtime() - statisticsCacheAt < 60_000L
+        val cached = if (fresh) statisticsCache else emptyMap()
+        val offsets = (period - 1) downTo 0
+        if (offsets.all { cached.containsKey(it) }) {
+            render(offsets.associateWith { cached[it] })
+            return
+        }
+
+        addLabel(container, "Загрузка статистики…", 14f, muted)
+        val appContext = applicationContext
+        Thread {
+            val days = offsets.associateWith { day ->
+                if (cached.containsKey(day)) cached[day] else ManagedLimitRunner.dayUsage(appContext, day)
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed || container.parent !== content) return@runOnUiThread
+                if (!hasUsageAccess() || statisticsDateKey() != dateKey) {
+                    clearStatisticsCache()
+                    loadUsageHistory(container, period, render)
+                    return@runOnUiThread
+                }
+                statisticsCache = cached + days
+                statisticsCacheDate = dateKey
+                if (!fresh) statisticsCacheAt = android.os.SystemClock.elapsedRealtime()
+                container.removeAllViews()
+                render(days)
+            }
+        }.start()
+    }
+
     private fun renderUsageHistory(history: LinearLayout, week: Map<Int, ManagedLimitRunner.DayUsage?>) {
             val selectedDay = week[statisticsDay]
             val result = selectedDay?.apps?.map { DailyUsage(it.key,it.value) }?.sortedByDescending { it.totalTimeInForeground }
@@ -1224,7 +1242,14 @@ class MainActivity : Activity() {
                     gravity = Gravity.CENTER_HORIZONTAL
                     setPadding(dp(2),dp(4),dp(2),dp(4))
                     if (day == statisticsDay) background = shape(cardLight,12)
-                    setOnClickListener { statisticsDay = day; showScreenTime() }
+                    setOnClickListener {
+                        if (statisticsDay != day) {
+                            statisticsDay = day
+                            loadUsageHistory(history, statisticsPeriod) { days ->
+                                renderUsageHistory(history, days)
+                            }
+                        }
+                    }
                 }
                 val height = if (data == null || data.elapsed == 0L) 0 else (data.elapsed * 88 / peak).toInt().coerceIn(2,88)
                 val track = android.widget.FrameLayout(this)
@@ -1331,21 +1356,25 @@ class MainActivity : Activity() {
         catch (e: Exception) { icon.setImageResource(android.R.drawable.sym_def_app_icon) }
         content.addView(icon, LinearLayout.LayoutParams(dp(64),dp(64)).apply { gravity = Gravity.CENTER_HORIZONTAL })
         addLabel(content, getAppLabel(pkg), 28f, white, true)
-        val week = (6 downTo 0).associateWith { ManagedLimitRunner.dayUsage(this,it) }
-        val values = week.mapValues { (_, data) -> data?.let { it.apps[pkg] ?: 0L } }
-        val known = values.values.filterNotNull()
-        addLabel(content, "За последние 7 дней", 14f, muted)
-        addLabel(content, if (known.isEmpty()) "Нет данных" else formatUsage(known.sum()), 34f, white, true)
-        val peak = known.maxOrNull()?.coerceAtLeast(1L) ?: 1L
-        for ((day, duration) in values) {
-            val date = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR,-day) }
-            val label = java.text.SimpleDateFormat("EEE, d MMM",java.util.Locale("ru")).format(date.time)
-            addLabel(content, label + " · " + (duration?.let { formatUsage(it) } ?: "Нет данных"), 14f, white)
-            val bar = ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal)
-            bar.max = 100
-            bar.progress = ((duration ?: 0L)*100/peak).toInt().coerceIn(0,100)
-            bar.progressTintList = android.content.res.ColorStateList.valueOf(blue)
-            content.addView(bar,LinearLayout.LayoutParams(-1,dp(8)).apply { bottomMargin = dp(8) })
+        val history = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(history)
+        val period = statisticsPeriod
+        loadUsageHistory(history, period) { days ->
+            val values = days.mapValues { (_, data) -> data?.let { it.apps[pkg] ?: 0L } }
+            val known = values.values.filterNotNull()
+            addLabel(history, "Последние $period дней", 14f, muted)
+            addLabel(history, if (known.isEmpty()) "Нет данных" else formatUsage(known.sum()), 34f, white, true)
+            val peak = known.maxOrNull()?.coerceAtLeast(1L) ?: 1L
+            for ((day, duration) in values) {
+                val date = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR,-day) }
+                val label = java.text.SimpleDateFormat("EEE, d MMM",java.util.Locale("ru")).format(date.time)
+                addLabel(history, label + " · " + (duration?.let { formatUsage(it) } ?: "Нет данных"), 14f, white)
+                val bar = ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal)
+                bar.max = 100
+                bar.progress = ((duration ?: 0L)*100/peak).toInt().coerceIn(0,100)
+                bar.progressTintList = android.content.res.ColorStateList.valueOf(blue)
+                history.addView(bar,LinearLayout.LayoutParams(-1,dp(8)).apply { bottomMargin = dp(8) })
+            }
         }
         val mode = aiPrefs.getString("app_mode_"+pkg,"unlimited")
         val status = when(mode) {
@@ -1519,7 +1548,7 @@ class MainActivity : Activity() {
             catch(e: Exception) { Toast.makeText(this,"Откройте системный телефон или экран экстренного вызова",Toast.LENGTH_LONG).show() }
         }
         addLabel(content,"Настройки ограничений доступны родителю. Системная блокировка пока не включена.",14f,muted)
-        val usage = if (hasUsageAccess()) runCatching { getTodayUsage().orEmpty().sumOf { it.totalTimeInForeground } }.getOrNull() else null
+        val usage = ManagedLimitRunner.elapsedToday(this)
         addLabel(content,"Сегодня: "+(usage?.let { formatUsage(it) } ?: "Нет данных"),22f,blue,true)
         val limit = LimitRules.dailyMinutes(aiPrefs)
         addLabel(content, if (LimitRules.resting(aiPrefs)) "Сейчас время отдыха (без системной блокировки)" else "Время отдыха сейчас не активно",14f,muted)
