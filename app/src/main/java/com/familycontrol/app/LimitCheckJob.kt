@@ -85,6 +85,8 @@ object ManagedLimitRunner {
     internal data class DayUsage(val elapsed: Long, val apps: Map<String, Long>)
     internal fun dayUsage(context: android.content.Context, daysAgo: Int): DayUsage? =
         if (hasUsageAccess(context)) runCatching {
+            if (daysAgo !in 0..364) return null
+            if (daysAgo > 29) return UsageArchive.read(context,daysAgo)
             val live = getTodayUsage(context, daysAgo = daysAgo)?.let { result ->
                 DayUsage(result.elapsed, result.rows.associate { it.packageName to it.totalTimeInForeground })
             }
