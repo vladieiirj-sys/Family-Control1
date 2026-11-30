@@ -915,9 +915,9 @@ class MainActivity : Activity() {
                     intent == "unavailable" -> "Веса нейросети не загружены. Требуется сборка с обученной моделью."
                     else -> "Не уверен, что понял вопрос. Спросите о времени, лимите, отчётах или полномочиях."
                 }
-                val entry = "Вы: " + question.replace("\\n"," ") + "\\nFamily AI: " + answer
-                val next = ((if (history.isBlank()) "" else history + "\\n\\n") + entry)
-                    .split("\\n\\n").takeLast(40).joinToString("\\n\\n").takeLast(12000)
+                val entry = "Вы: " + question.replace("\n"," ") + "\nFamily AI: " + answer
+                val next = ((if (history.isBlank()) "" else history + "\n\n") + entry)
+                    .split("\n\n").takeLast(40).joinToString("\n\n").takeLast(12000)
                 val edit = aiPrefs.edit().putString("chat_history", next)
                 if (intent in setOf("usage","limit","report","authority")) edit.putString("ai_last_topic",intent).putLong("ai_topic_at",System.currentTimeMillis())
                 else edit.remove("ai_last_topic").remove("ai_topic_at")
@@ -960,7 +960,7 @@ class MainActivity : Activity() {
         addLabel(content,"Family AI Memory",27f,white,true)
         addLabel(content,"Локальная память этого устройства. В облако данные не отправляются. Контекст темы хранится до 30 минут; история переписки сохраняется до удаления.",14f,muted)
         val history = aiPrefs.getString("chat_history","").orEmpty()
-        val messages = history.split("\\n\\n").count { it.isNotBlank() }
+        val messages = history.split("\n\n").count { it.isNotBlank() }
         addLabel(content,"Записей в истории: $messages",17f,blue,true)
         val lastTopic = aiPrefs.getString("ai_last_topic","").orEmpty()
         addLabel(content,if(lastTopic.isBlank()) "Текущая тема не сохранена" else "Текущая тема: $lastTopic",14f,muted)
