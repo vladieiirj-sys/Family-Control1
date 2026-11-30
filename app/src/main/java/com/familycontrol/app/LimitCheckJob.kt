@@ -10,7 +10,7 @@ object ManagedLimitRunner {
         val ops = context.getSystemService(android.content.Context.APP_OPS_SERVICE) as android.app.AppOpsManager
         return ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,android.os.Process.myUid(),context.packageName)==android.app.AppOpsManager.MODE_ALLOWED
     }
-    private fun getTodayUsage(context: android.content.Context): List<DailyUsage>? {
+    private fun getTodayUsage(context: android.content.Context, schoolOnly: Boolean = false): List<DailyUsage>? {
         val manager = context.getSystemService(android.content.Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val now = System.currentTimeMillis()
         val midnight = Calendar.getInstance().apply {
@@ -24,21 +24,38 @@ object ManagedLimitRunner {
             add(Calendar.DAY_OF_YEAR, -1)
         }.timeInMillis
         val events = manager.queryEvents(lookback, now) ?: return null
+        val prefs = context.getSharedPreferences("family_rules", 0)
         val active = mutableMapOf<String, Long>()
         val totals = mutableMapOf<String, Long>()
         fun close(pkg: String, end: Long) {
             val start = active.remove(pkg) ?: return
-            val duration = (minOf(end, now) - maxOf(start, midnight)).coerceAtLeast(0L)
+            val from = maxOf(start, midnight)
+            val until = minOf(end, now)
+            var duration = (until - from).coerceAtLeast(0L)
+            if (schoolOnly) {
+                duration = 0L
+                var cursor = from
+                val cal = Calendar.getInstance()
+                while (cursor < until) {
+                    cal.timeInMillis = cursor
+                    val next = minOf(until, cursor + 60000L - cursor % 60000L)
+                    if (LimitRules.schoolActive(prefs, cal)) duration += next - cursor
+                    cursor = next
+                }
+            }
             totals[pkg] = (totals[pkg] ?: 0L) + duration
         }
         val event = UsageEvents.Event()
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
+            if (event.eventType in listOf(16, 26, 27)) {
+                active.keys.toList().forEach { close(it, event.timeStamp) }
+                continue
+            }
             val pkg = event.packageName ?: continue
             when (event.eventType) {
                 UsageEvents.Event.MOVE_TO_FOREGROUND -> active.putIfAbsent(pkg, event.timeStamp)
                 UsageEvents.Event.MOVE_TO_BACKGROUND -> close(pkg, event.timeStamp)
-                16, 26, 27 -> active.keys.toList().forEach { close(it, event.timeStamp) }
             }
         }
         active.keys.toList().forEach { close(it, now) }
@@ -47,8 +64,8 @@ object ManagedLimitRunner {
     }
 
 
-    internal fun usageSnapshot(context: android.content.Context): Map<String, Long>? =
-        if (hasUsageAccess(context)) runCatching { getTodayUsage(context)?.associate { it.packageName to it.totalTimeInForeground } }.getOrNull() else null
+    internal fun usageSnapshot(context: android.content.Context, schoolOnly: Boolean = false): Map<String, Long>? =
+        if (hasUsageAccess(context)) runCatching { getTodayUsage(context, schoolOnly)?.associate { it.packageName to it.totalTimeInForeground } }.getOrNull() else null
 
     @Synchronized fun reconcile(context: android.content.Context) {
         val policy = DevicePolicyBridge(context)
