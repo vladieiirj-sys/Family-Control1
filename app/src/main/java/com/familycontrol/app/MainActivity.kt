@@ -600,6 +600,7 @@ class MainActivity : Activity() {
 
     private fun showModule(name: String) {
         if(name in listOf("Family ID","Family Cloud","Family Connection Manager","Family Remote Management","Family Multi-Device")) { showFamilyInfrastructure(name); return }
+        if(name=="Биометрия") { showBiometricSettings(); return }
         if(name=="Внешний вид") { showAppearance(); return }
         if (name in listOf("Расписание", "Family Sleep Guard")) { showRestSchedule(); return }
         if (name in listOf("Лимиты приложений", "Family App Lock")) { showAppLimits(); return }
@@ -1694,6 +1695,43 @@ class MainActivity : Activity() {
             val algorithm = if (android.os.Build.VERSION.SDK_INT >= 26) "PBKDF2WithHmacSHA256" else "PBKDF2WithHmacSHA1"
             android.util.Base64.encodeToString(javax.crypto.SecretKeyFactory.getInstance(algorithm).generateSecret(spec).encoded, android.util.Base64.NO_WRAP)
         } finally { spec.clearPassword() }
+    }
+
+    private fun showBiometricSettings() {
+        if (aiPrefs.getBoolean("child_mode",false)) { showChildMode(); return }
+        content.removeAllViews()
+        addCard(content,"Назад","Безопасность","‹") { showSettingsGroup("Безопасность") }
+        addLabel(content,"Биометрия",27f,white,true)
+        addLabel(content,"Системная проверка личности Android. На детском или общем устройстве вход родителя остаётся защищён отдельным PIN: Android не сообщает, чей отпечаток зарегистрирован.",14f,muted)
+        if (android.os.Build.VERSION.SDK_INT < 30) {
+            addLabel(content,"Для этой функции требуется Android 11 или новее.",14f,orange)
+            return
+        }
+        val manager = getSystemService(android.hardware.biometrics.BiometricManager::class.java)
+        val available = manager?.canAuthenticate(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG) ==
+            android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS
+        addLabel(content,if(available) "Надёжная биометрия доступна" else "Надёжная биометрия недоступна или не настроена",15f,if(available) blue else orange,true)
+        if (available) addCard(content,"Проверить биометрию","Системное окно Android","◇") {
+            val signal = android.os.CancellationSignal()
+            val prompt = android.hardware.biometrics.BiometricPrompt.Builder(this)
+                .setTitle("Family Control")
+                .setSubtitle("Проверка биометрической авторизации")
+                .setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                .setNegativeButton("Отмена",mainExecutor) { _,_ -> signal.cancel() }
+                .build()
+            prompt.authenticate(signal,mainExecutor,object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: android.hardware.biometrics.BiometricPrompt.AuthenticationResult) {
+                    if (!isFinishing && !isDestroyed && !aiPrefs.getBoolean("child_mode",false))
+                        Toast.makeText(this@MainActivity,"Биометрия подтверждена",Toast.LENGTH_SHORT).show()
+                }
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    if (!isFinishing && !isDestroyed) Toast.makeText(this@MainActivity,errString,Toast.LENGTH_SHORT).show()
+                }
+            })
+        }
+        addCard(content,"Настройки Android","Регистрация биометрии","◇") {
+            runCatching { startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+        }
     }
 
     private fun setupChildMode() {
