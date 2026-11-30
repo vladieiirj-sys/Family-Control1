@@ -903,7 +903,7 @@ class MainActivity : Activity() {
         val endpoint = aiPrefs.getString("ai_gateway_url","").orEmpty().trim()
         val online = endpoint.isNotBlank() && aiPrefs.getBoolean("ai_online_enabled",false)
         addLabel(content,if(online) "● Онлайн • защищённое HTTPS-соединение" else "○ Локальный режим • без отправки данных",13f,if(online) green else muted)
-        addCard(content,"Настройки AI","Онлайн-сервер и приватность","⚙") { showOnlineAiSettings() }
+        if (!aiPrefs.getBoolean("child_mode",false)) addCard(content,"Настройки AI","Онлайн-сервер и приватность","⚙") { showOnlineAiSettings() }
         val history = aiPrefs.getString("chat_history","").orEmpty()
         if(history.isBlank()) {
             addLabel(content,"Привет! Спросите меня об экранном времени, расписании или семейных правилах.",16f,muted)
@@ -933,7 +933,7 @@ class MainActivity : Activity() {
             filters = arrayOf(android.text.InputFilter.LengthFilter(500))
         }
         content.addView(field)
-        addCard(content, "Отправить", "Получить локальный ответ", "💬") {
+        addCard(content, "Отправить сообщение", if(online) "Ответ онлайн-ИИ" else "Ответ локального помощника", "💬") {
             val question = field.text.toString().trim()
             if (question.isNotEmpty()) {
                 if (online) {
@@ -1037,7 +1037,7 @@ class MainActivity : Activity() {
         content.removeAllViews()
         addCard(content,"Назад","Family AI","‹") { showFamilyAi("Family AI Guardian") }
         addLabel(content,"Family AI Memory",27f,white,true)
-        addLabel(content,"Локальная память этого устройства. В облако данные не отправляются. Контекст темы хранится до 30 минут; история переписки сохраняется до удаления.",14f,muted)
+        addLabel(content,"История хранится на этом устройстве. При включённом онлайн-ИИ вопросы и часть переписки передаются вашему AI-серверу. Контекст локальной темы хранится до 30 минут.",14f,muted)
         val history = aiPrefs.getString("chat_history","").orEmpty()
         val messages = history.split("\n\n").count { it.isNotBlank() }
         addLabel(content,"Записей в истории: $messages",17f,blue,true)
