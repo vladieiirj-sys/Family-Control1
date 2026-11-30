@@ -1149,12 +1149,8 @@ class MainActivity : Activity() {
         }
 
         addCard(content, "Лимиты приложений", "Индивидуальные настройки", "◷") { showAppLimits() }
-        addCard(content, "Перерывы", "Напоминания об отдыхе", "☕") {
-            showModule("Перерывы")
-        }
-
-        addCard(content, "Расписание", "Правила по дням недели", "📅") {
-            showModule("Расписание")
+        addCard(content, "Расписание отдыха", "Время отдыха и правила по дням недели", "📅") {
+            showRestSchedule()
         }
 
         addCard(
@@ -1175,14 +1171,6 @@ class MainActivity : Activity() {
             showModule("Наказания и последствия")
         }
 
-        addCard(
-            content,
-            "Статистика",
-            "Отчёты об использовании устройства",
-            "📊"
-        ) {
-            showModule("Статистика")
-        }
     }
 
     private fun loadUsageHistory(
@@ -1567,7 +1555,6 @@ class MainActivity : Activity() {
                     showChildMode()
                 }.setNegativeButton("Отмена",null).show()
         }
-        if (usage != null && limit > 0 && usage >= limit*60000L) addLabel(content,"Доступное время закончилось",22f,orange,true)
         val extra = aiPrefs.getLong("extra_until",0L)-System.currentTimeMillis()
         if(extra>0) addLabel(content,"Дополнительное время: "+formatUsage(extra),18f,green,true)
         addCard(content,"Дополнительное время","Запросить у родителя","◷") { requestExtraTime() }
