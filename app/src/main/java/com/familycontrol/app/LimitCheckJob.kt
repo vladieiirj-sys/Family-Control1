@@ -90,6 +90,12 @@ object ManagedLimitRunner {
             }
         }.getOrNull() else null
 
+    internal data class DayUsage(val elapsed: Long, val apps: Map<String, Long>)
+    internal fun dayUsage(context: android.content.Context, daysAgo: Int): DayUsage? =
+        if (hasUsageAccess(context)) runCatching {
+            getTodayUsage(context, daysAgo = daysAgo)?.let { DayUsage(it.elapsed, it.rows.associate { row -> row.packageName to row.totalTimeInForeground }) }
+        }.getOrNull() else null
+
     @Synchronized fun reconcile(context: android.content.Context) {
         val policy = DevicePolicyBridge(context)
         val aiPrefs = context.getSharedPreferences("family_rules",0)
