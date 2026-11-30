@@ -600,6 +600,7 @@ class MainActivity : Activity() {
 
     private fun showModule(name: String) {
         if(name in listOf("Family ID","Family Cloud","Family Connection Manager","Family Remote Management","Family Multi-Device")) { showFamilyInfrastructure(name); return }
+        if(name=="Family AI Memory") { showAiMemory(); return }
         if(name=="Биометрия") { showBiometricSettings(); return }
         if(name=="Внешний вид") { showAppearance(); return }
         if (name in listOf("Расписание", "Family Sleep Guard")) { showRestSchedule(); return }
@@ -907,14 +908,16 @@ class MainActivity : Activity() {
                     intent == "usage" -> {
                         val usage = if (hasUsageAccess()) try { getTodayUsage() } catch (e: RuntimeException) { null } else null
                         if (usage.isNullOrEmpty()) "Нет доступной статистики текущего телефона. Проверьте разрешение Android."
-                        else "Приблизительное суммарное время приложений: " + formatUsage(usage.sumOf { it.totalTimeInForeground })
+                        else ManagedLimitRunner.elapsedToday(this)?.let { "Экранное время сегодня: " + formatUsage(it) } ?: "Недостаточно данных для оценки экранного времени."
                     }
                     intent == "report" -> aiPrefs.getString("last_analysis", "Сначала выполните анализ в Family AI Guardian.") ?: ""
                     intent == "authority" -> "Я могу давать рекомендации, но не могу менять правила, блокировать приложения или назначать наказания."
                     intent == "unavailable" -> "Веса нейросети не загружены. Требуется сборка с обученной моделью."
                     else -> "Не уверен, что понял вопрос. Спросите о времени, лимите, отчётах или полномочиях."
                 }
-                val next = (history + "\n\nВы: " + question + "\nFamily AI: " + answer).takeLast(12000)
+                val entry = "Вы: " + question.replace("\\n"," ") + "\\nFamily AI: " + answer
+                val next = ((if (history.isBlank()) "" else history + "\\n\\n") + entry)
+                    .split("\\n\\n").takeLast(40).joinToString("\\n\\n").takeLast(12000)
                 val edit = aiPrefs.edit().putString("chat_history", next)
                 if (intent in setOf("usage","limit","report","authority")) edit.putString("ai_last_topic",intent).putLong("ai_topic_at",System.currentTimeMillis())
                 else edit.remove("ai_last_topic").remove("ai_topic_at")
@@ -950,6 +953,30 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showAiMemory() {
+        if (aiPrefs.getBoolean("child_mode",false)) { showChildMode(); return }
+        content.removeAllViews()
+        addCard(content,"Назад","Family AI","‹") { showFamilyAi("Family AI Guardian") }
+        addLabel(content,"Family AI Memory",27f,white,true)
+        addLabel(content,"Локальная память этого устройства. В облако данные не отправляются. Контекст темы хранится до 30 минут; история переписки сохраняется до удаления.",14f,muted)
+        val history = aiPrefs.getString("chat_history","").orEmpty()
+        val messages = history.split("\\n\\n").count { it.isNotBlank() }
+        addLabel(content,"Записей в истории: $messages",17f,blue,true)
+        val lastTopic = aiPrefs.getString("ai_last_topic","").orEmpty()
+        addLabel(content,if(lastTopic.isBlank()) "Текущая тема не сохранена" else "Текущая тема: $lastTopic",14f,muted)
+        addCard(content,"Открыть чат","Просмотреть сообщения","◇") { showAiChat() }
+        addCard(content,"Очистить память AI","История, контекст и последний анализ","×") {
+            android.app.AlertDialog.Builder(this).setTitle("Очистить память Family AI?")
+                .setMessage("Локальная переписка, тема разговора и последний отчёт будут удалены. Лимиты и статистика останутся без изменений.")
+                .setNegativeButton("Отмена",null)
+                .setPositiveButton("Очистить") { _,_ ->
+                    aiPrefs.edit().remove("chat_history").remove("ai_last_topic")
+                        .remove("ai_topic_at").remove("last_analysis").apply()
+                    showAiMemory()
+                }.show()
+        }
+    }
+
     private fun showFamilyAi(name: String) {
         content.removeAllViews()
         addCard(content, "← Назад", "Вернуться к разделу", "↩") {
@@ -959,6 +986,7 @@ class MainActivity : Activity() {
         addLabel(content, "Локальный помощник • анализ по правилам • экспериментальная языковая модель", 13f, purple)
         addLabel(content, "Анализируется только текущий телефон. Данные не отправляются в облако.", 13f, muted)
         addCard(content, "Чат Family AI", "Локальные ответы по правилам", "💬") { showAiChat() }
+        if (!aiPrefs.getBoolean("child_mode",false)) addCard(content,"Family AI Memory","Локальная история и очистка","◇") { showAiMemory() }
         if(name=="Family AI Guardian") for(module in listOf("Family AI Reasoning","Family AI Coach","Family AI Recommendations","Family AI Reports")) addCard(content,module,"Локальный анализ","✦") { showFamilyAi(module) }
         when (name) {
             "Family AI Authority", "Разрешённые действия", "Запрещённые действия", "Автономные полномочия" -> {
