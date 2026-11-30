@@ -1126,11 +1126,12 @@ class MainActivity : Activity() {
                 addCard(content,"Локальный архив",if(UsageArchive.enabled(this)) "Включён · до 365 дней" else "Выключен · данные остаются на устройстве","◷") {
                     android.app.AlertDialog.Builder(this)
                         .setTitle("Локальный архив статистики")
-                        .setMessage("Сохраняет названия пакетов и длительность использования на этом устройстве до 365 дней. Архив пополняется при просмотре статистики. Не используется для блокировок.")
+                        .setMessage("Сохраняет названия пакетов и длительность использования на этом устройстве до 365 дней. Архив пополняется при просмотре статистики и периодически в фоне, если Android разрешает выполнение. Не используется для блокировок.")
                         .setPositiveButton(if(UsageArchive.enabled(this)) "Выключить и удалить" else "Включить") { _,_ ->
                             val enable = !UsageArchive.enabled(this)
                             aiPrefs.edit().putBoolean("usage_archive_enabled",enable).apply()
                             if (!enable) UsageArchive.clear(this)
+                            reconcileManagedLimits()
                             clearStatisticsCache()
                             showScreenTime()
                         }
