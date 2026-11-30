@@ -50,4 +50,34 @@ class LimitRulesTest {
         val p = prefs("child_mode" to true,"app_mode_app" to "blocked","extra_until" to (now.timeInMillis+60000))
         assertEquals(LimitRules.Reason.APP_BLOCKED,LimitRules.evaluate(p,"app",0,0,false,now))
     }
+
+    @Test fun individualAppLimitBoundary() {
+        val p = prefs("child_mode" to true, "app_mode_app" to "limited", "app_minutes_app" to 15)
+        assertNull(LimitRules.evaluate(p,"app",899999,900000,false,time(30,12)))
+        assertEquals(LimitRules.Reason.APP_LIMIT,LimitRules.evaluate(p,"app",900000,900000,false,time(30,12)))
+    }
+    @Test fun temporaryExtraTimeExpires() {
+        val now = time(30,12)
+        val p = prefs("child_mode" to true,"daily_enabled" to true,"day_0" to 60,"extra_until" to (now.timeInMillis+60000))
+        assertNull(LimitRules.evaluate(p,"app",0,3600000,false,now))
+        now.add(Calendar.MINUTE,1)
+        assertEquals(LimitRules.Reason.DAILY_LIMIT,LimitRules.evaluate(p,"app",0,3600000,false,now))
+    }
+    @Test fun extraMinutesAreDateScoped() {
+        val p = prefs("daily_enabled" to true,"day_0" to 60,"day_1" to 60,"extra_day" to "2026-11-30","extra_minutes" to 15)
+        assertEquals(75,LimitRules.dailyMinutes(p,time(30,12)))
+        assertEquals(60,LimitRules.dailyMinutes(p,time(30,12).apply { add(Calendar.DAY_OF_YEAR,1) }))
+    }
+    @Test fun schoolPauseExpires() {
+        val now = time(30,9)
+        val p = prefs("school_enabled" to true,"school_pause_until" to (now.timeInMillis+60000))
+        assertFalse(LimitRules.schoolActive(p,now))
+        now.add(Calendar.MINUTE,1)
+        assertTrue(LimitRules.schoolActive(p,now))
+    }
+    @Test fun schoolAllowedAppAndManualMode() {
+        val p = prefs("child_mode" to true,"school_manual" to true,"school_allow_study" to true)
+        assertNull(LimitRules.evaluate(p,"study",0,0,false,time(30,20)))
+        assertEquals(LimitRules.Reason.SCHOOL,LimitRules.evaluate(p,"game",0,0,false,time(30,20)))
+    }
 }
