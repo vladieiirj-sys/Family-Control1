@@ -202,13 +202,13 @@ object ManagedLimitRunner {
         val initialSchool = LimitRules.schoolActive(prefs,now)
         val initialRest = LimitRules.resting(prefs,now)
         var nextBoundary: Long? = null
-        repeat(10081) {
+        for (i in 0 until 10081) {
             if (LimitRules.schoolActive(prefs,probe) != initialSchool ||
                 LimitRules.resting(prefs,probe) != initialRest) {
                 nextBoundary = probe.timeInMillis
-                return@repeat
+                break
             }
-            if (nextBoundary == null) probe.add(Calendar.MINUTE,1)
+            probe.add(Calendar.MINUTE,1)
         }
         val temporary = listOf("school_pause_until","extra_until")
             .map { prefs.getLong(it,0L) }
