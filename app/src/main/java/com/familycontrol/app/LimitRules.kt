@@ -55,14 +55,22 @@ object LimitRules {
         if (!prefs.getBoolean("school_enabled",false)) return false
         val day=(now.get(Calendar.DAY_OF_WEEK)+5)%7
         val minute=now.get(Calendar.HOUR_OF_DAY)*60+now.get(Calendar.MINUTE)
-        val start=prefs.getInt("school_start_"+day,480)
-        val end=prefs.getInt("school_end_"+day,900)
-        val inBreak = (0..2).any { i ->
-            val a=prefs.getInt("school_break_start_"+day+"_"+i,0)
-            val b=prefs.getInt("school_break_end_"+day+"_"+i,0)
-            minute>=a && minute<b
+        fun activeOnDay(index: Int, at: Int, previousNight: Boolean): Boolean {
+            if (!prefs.getBoolean("school_day_"+index,index<5)) return false
+            val start=prefs.getInt("school_start_"+index,480).coerceIn(0,1439)
+            val end=prefs.getInt("school_end_"+index,900).coerceIn(0,1439)
+            if (start==end) return false
+            val inWindow=if (start<end) !previousNight && at>=start && at<end
+                else if (previousNight) at<end else at>=start
+            if (!inWindow) return false
+            val inBreak=(0..2).any { i ->
+                val a=prefs.getInt("school_break_start_"+index+"_"+i,0).coerceIn(0,1439)
+                val b=prefs.getInt("school_break_end_"+index+"_"+i,0).coerceIn(0,1439)
+                a<b && at>=a && at<b
+            }
+            return !inBreak
         }
-        return prefs.getBoolean("school_day_"+day,day<5) && minute>=start && minute<end && !inBreak
+        return activeOnDay(day,minute,false) || activeOnDay((day+6)%7,minute,true)
     }
     internal fun individualLimitMinutes(prefs: SharedPreferences, pkg: String): Int =
         if (prefs.getString("app_mode_$pkg", "unlimited") == "limited") {
