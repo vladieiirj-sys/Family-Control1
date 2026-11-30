@@ -388,49 +388,7 @@ class MainActivity : Activity() {
             background = shape(card, 0)
         }
 
-        val tabs = listOf(
-            "⌂" to "Главная",
-            "◷" to "Время",
-            "◇" to "Контроль",
-            "✦" to "Family AI",
-            "⚙" to "Настройки"
-        )
-
-        tabs.forEach { tab ->
-            val selected = currentTab == tab.second
-
-            val item = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setPadding(dp(4), dp(10), dp(4), dp(10))
-                if (selected) background = shape(cardLight, 18)
-                isClickable = true
-                isFocusable = true
-                setOnClickListener {
-                    currentTab = tab.second
-                    currentFolder = null
-                    renderTab()
-                    updateNavigation(nav)
-                    content.animate().cancel()
-                    if(aiPrefs.getBoolean("ui_animations",true)) {
-                        content.alpha=0f
-                        content.translationY=dp(8).toFloat()
-                        content.animate().alpha(1f).translationY(0f).setDuration(180).start()
-                    } else { content.alpha=1f; content.translationY=0f }
-                }
-            }
-
-            item.addView(
-                vectorIcon(tab.first, if (selected) blue else muted), LinearLayout.LayoutParams(dp(32),dp(32))
-            )
-
-            item.addView(
-                text(tab.second, 10f, if (selected) blue else muted, selected)
-                    .apply { gravity = Gravity.CENTER }
-            )
-
-            nav.addView(item, LinearLayout.LayoutParams(0, -2, 1f))
-        }
+        updateNavigation(nav)
 
         root.addView(nav)
         root.setOnApplyWindowInsetsListener { view, insets ->
@@ -466,14 +424,27 @@ class MainActivity : Activity() {
                 setOnClickListener {
                     currentTab = tab.second
                     currentFolder = null
+                    content.animate().cancel()
                     renderTab()
                     updateNavigation(nav)
+                    (content.parent as? ScrollView)?.scrollTo(0, 0)
+                    if (aiPrefs.getBoolean("ui_animations", true)) {
+                        content.alpha = 0f
+                        content.translationY = dp(16).toFloat()
+                        content.animate().alpha(1f).translationY(0f)
+                            .setDuration(320L)
+                            .setInterpolator(android.view.animation.DecelerateInterpolator())
+                            .start()
+                    } else {
+                        content.alpha = 1f
+                        content.translationY = 0f
+                    }
                 }
             }
 
             item.addView(
-                text(tab.first, 19f, if (selected) blue else muted)
-                    .apply { gravity = Gravity.CENTER }
+                vectorIcon(tab.first, if (selected) blue else muted),
+                LinearLayout.LayoutParams(dp(32), dp(32))
             )
 
             item.addView(
