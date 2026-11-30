@@ -1112,8 +1112,8 @@ class MainActivity : Activity() {
             )
         } else {
             val periods = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            for (period in listOf(7,30)) {
-                val option = text("$period дней",14f,if(period == statisticsPeriod) blue else muted,true).apply {
+            for (period in if (UsageArchive.enabled(this)) listOf(7,30,365) else listOf(7,30)) {
+                val option = text(if(period == 365) "Год" else "$period дней",14f,if(period == statisticsPeriod) blue else muted,true).apply {
                     gravity = Gravity.CENTER
                     setPadding(dp(8),dp(12),dp(8),dp(12))
                     background = shape(if(period == statisticsPeriod) cardLight else card,16)
@@ -1130,7 +1130,11 @@ class MainActivity : Activity() {
                         .setPositiveButton(if(UsageArchive.enabled(this)) "Выключить и удалить" else "Включить") { _,_ ->
                             val enable = !UsageArchive.enabled(this)
                             aiPrefs.edit().putBoolean("usage_archive_enabled",enable).apply()
-                            if (!enable) UsageArchive.clear(this)
+                            if (!enable) {
+                                UsageArchive.clear(this)
+                                statisticsPeriod = 7
+                                statisticsDay = 0
+                            }
                             reconcileManagedLimits()
                             clearStatisticsCache()
                             showScreenTime()
@@ -1283,9 +1287,13 @@ class MainActivity : Activity() {
             val selectedDay = week[statisticsDay]
             val result = selectedDay?.apps?.map { DailyUsage(it.key,it.value) }?.sortedByDescending { it.totalTimeInForeground }
             addLabel(history, "Последние $statisticsPeriod дней", 20f, white, true)
+            val recorded = week.values.filterNotNull().filter { it.elapsed > 0L }
+            addLabel(history,"За период: "+formatUsage(recorded.sumOf { it.elapsed }),18f,white,true)
+            addLabel(history,"Дней с зафиксированным использованием: ${recorded.size} из ${week.size}",13f,muted)
+            if (recorded.isNotEmpty()) addLabel(history,"Среднее за дни с использованием: "+formatUsage(recorded.sumOf { it.elapsed } / recorded.size),14f,blue)
             val chart = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
             val peak = week.values.mapNotNull { it?.elapsed }.maxOrNull()?.coerceAtLeast(1L) ?: 1L
-            for ((day, data) in week) {
+            for ((day, data) in week.filterKeys { statisticsPeriod != 365 || it % 7 == 0 || it == statisticsDay }) {
                 val date = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR,-day) }
                 val column = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
@@ -1313,8 +1321,9 @@ class MainActivity : Activity() {
             if (statisticsPeriod > 7) {
                 val scroller = android.widget.HorizontalScrollView(this).apply { addView(chart) }
                 history.addView(scroller,LinearLayout.LayoutParams(-1,-2))
-                scroller.post { scroller.scrollTo(((statisticsPeriod-1-statisticsDay)*dp(36)-scroller.width/2).coerceAtLeast(0),0) }
+                scroller.post { scroller.scrollTo(((if(statisticsPeriod == 365) (364-statisticsDay)/7 else statisticsPeriod-1-statisticsDay)*dp(36)-scroller.width/2).coerceAtLeast(0),0) }
             } else history.addView(chart,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(12) })
+            if (statisticsPeriod == 365) addLabel(history,"График показывает каждый седьмой день; итог учитывает все сохранённые дни.",12f,muted)
             addLabel(history,"История зависит от срока хранения событий Android. Пустой день может означать отсутствие данных.",12f,muted)
             val usage = result.orEmpty()
             if (result == null) {
