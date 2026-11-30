@@ -6,7 +6,7 @@ import java.util.Calendar
 
 object ManagedLimitRunner {
     private data class DailyUsage(val packageName: String,val totalTimeInForeground: Long)
-    private fun hasUsageAccess(context: android.content.Context): Boolean {
+    internal fun hasUsageAccess(context: android.content.Context): Boolean {
         val ops = context.getSystemService(android.content.Context.APP_OPS_SERVICE) as android.app.AppOpsManager
         return ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,android.os.Process.myUid(),context.packageName)==android.app.AppOpsManager.MODE_ALLOWED
     }
@@ -47,6 +47,9 @@ object ManagedLimitRunner {
     }
 
 
+    internal fun usageSnapshot(context: android.content.Context): Map<String, Long>? =
+        if (hasUsageAccess(context)) runCatching { getTodayUsage(context)?.associate { it.packageName to it.totalTimeInForeground } }.getOrNull() else null
+
     @Synchronized fun reconcile(context: android.content.Context) {
         val policy = DevicePolicyBridge(context)
         if (!policy.ready() && !policy.adminActive()) return
@@ -82,7 +85,8 @@ object ManagedLimitRunner {
         val total = totals.values.sum()
         for (pkg in apps) {
             val eligible = policy.eligible(pkg)
-            val blocked = child && eligible && LimitRules.evaluate(aiPrefs,pkg,totals[pkg] ?: 0L,total,false) != null
+            val reason = LimitRules.evaluate(aiPrefs,pkg,totals[pkg] ?: 0L,total,false)
+            val blocked = child && eligible && (reason != null || (usage == null && pkg in previous))
             if (blocked && pkg !in previous && policy.apply(pkg,true)) next.add(pkg)
             if (!blocked && pkg in previous && policy.apply(pkg,false)) next.remove(pkg)
         }
