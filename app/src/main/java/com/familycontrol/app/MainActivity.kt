@@ -748,6 +748,7 @@ class MainActivity : Activity() {
         content.addView(enabled)
         enabled.setOnCheckedChangeListener { _, checked ->
             aiPrefs.edit().putBoolean("daily_enabled",checked).apply()
+            reconcileManagedLimits()
             showLimitEditor()
         }
         if (!enabled.isChecked) return
@@ -756,15 +757,28 @@ class MainActivity : Activity() {
                 val edit = aiPrefs.edit()
                 for (i in weekdays.indices) edit.putInt("day_"+i,value)
                 edit.apply()
+                reconcileManagedLimits()
                 showLimitEditor()
             }
         }
+        val notification = Switch(this).apply {
+            text = "Уведомлять о достижении лимита"
+            setTextColor(white)
+            isChecked = LimitRules.dailyNotificationEnabled(aiPrefs)
+        }
+        content.addView(notification)
+        notification.setOnCheckedChangeListener { _, checked ->
+            aiPrefs.edit().putBoolean(LimitRules.DAILY_NOTIFICATION_KEY,checked).apply()
+            reconcileManagedLimits()
+        }
+        addLabel(content,"Окончание дневного лимита сопровождается уведомлением. Автоматическая блокировка по общему лимиту пока не включена.",13f,muted)
         addLabel(content, "Расписание на неделю", 19f, white, true)
         weekdays.forEachIndexed { i, day ->
             val value = LimitRules.baseDailyMinutes(aiPrefs, i)
             addCard(content, day, if(value==0) "Без лимита" else formatUsage(value*60000L), "◷") {
                 chooseDuration(value) { chosen ->
                     aiPrefs.edit().putInt("day_"+i,chosen).apply()
+                    reconcileManagedLimits()
                     showLimitEditor()
                 }
             }
