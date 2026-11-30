@@ -1299,6 +1299,11 @@ class MainActivity : Activity() {
             try { startActivityForResult(policy.activationIntent(), 4203) }
             catch (e: Exception) { Toast.makeText(this, "Не удалось открыть настройки администратора", Toast.LENGTH_LONG).show() }
         }
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            addCard(content, "Разрешить уведомления", "Сообщения об окончании экранного времени", "◇") {
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4205)
+            }
+        }
         if (policy.adminActive()) {
             addCard(content, "Проверить блокировку", "Экран выключится. Для входа используйте обычный способ разблокировки Android.", "◇") {
                 android.app.AlertDialog.Builder(this).setTitle("Заблокировать экран?")
@@ -1352,7 +1357,8 @@ class MainActivity : Activity() {
 
     private fun reconcileManagedLimits() {
         ManagedLimitRunner.reconcile(this)
-        if (!DevicePolicyBridge(this).ready()) return
+        val policy = DevicePolicyBridge(this)
+        if (!policy.ready() && !policy.adminActive()) return
         val scheduler = getSystemService(JOB_SCHEDULER_SERVICE) as android.app.job.JobScheduler
         if (scheduler.allPendingJobs.none { it.id == 4201 }) {
             scheduler.schedule(android.app.job.JobInfo.Builder(4201,android.content.ComponentName(this,LimitCheckJob::class.java))
