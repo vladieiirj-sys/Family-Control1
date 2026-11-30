@@ -1257,6 +1257,7 @@ class MainActivity : Activity() {
                     renderTab()
                 }.setNegativeButton("Отклонить") { _,_ -> aiPrefs.edit().remove("extra_request").apply(); renderTab() }.show()
         }
+        addCard(content, "Администратор устройства", if (DevicePolicyBridge(this).adminActive()) "Активирован" else "Не активирован", "◇") { showDeviceAdmin() }
         addCard(content, "Режим устройства", "Настроить детский режим и PIN", "◇") { setupChildMode() }
         addLabel(content, "FAMILY CONTROL", 12f, blue, true)
         addLabel(content, "Настройки", 27f, white, true)
@@ -1284,6 +1285,36 @@ class MainActivity : Activity() {
                 showSettingsGroup(item.first)
             }
         }
+    }
+
+    private fun showDeviceAdmin() {
+        if (aiPrefs.getBoolean("child_mode", false)) { showChildMode(); return }
+        content.removeAllViews()
+        addCard(content, "Назад", "Настройки", "‹") { renderTab() }
+        val policy = DevicePolicyBridge(this)
+        addLabel(content, "Администратор устройства", 26f, white, true)
+        addLabel(content, if (policy.adminActive()) "Разрешение активно" else "Разрешение не выдано", 16f, blue, true)
+        addLabel(content, "Позволяет блокировать экран, но не отдельные приложения. Разрешение можно отозвать в настройках Android.", 14f, muted)
+        addCard(content, "Активировать администратора", "Системное окно Android", "◇") {
+            try { startActivityForResult(policy.activationIntent(), 4203) }
+            catch (e: Exception) { Toast.makeText(this, "Не удалось открыть настройки администратора", Toast.LENGTH_LONG).show() }
+        }
+        if (policy.adminActive()) {
+            addCard(content, "Проверить блокировку", "Экран выключится. Для входа используйте обычный способ разблокировки Android.", "◇") {
+                android.app.AlertDialog.Builder(this).setTitle("Заблокировать экран?")
+                    .setMessage("Убедитесь, что знаете код разблокировки Android.")
+                    .setNegativeButton("Отмена", null)
+                    .setPositiveButton("Заблокировать") { _, _ ->
+                        if (!policy.lockScreen()) Toast.makeText(this, "Блокировка недоступна", Toast.LENGTH_LONG).show()
+                    }.show()
+            }
+        }
+        addLabel(content, if (policy.ready()) "Device Owner активен" else "Device Owner не активен", 14f, muted)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 4203 && ::content.isInitialized) showDeviceAdmin()
     }
 
     private fun pinHash(pin: String, salt: ByteArray): String {
