@@ -390,7 +390,20 @@ class MainActivity : Activity() {
 
         updateNavigation(nav)
 
-        root.addView(nav)
+        root.addView(nav, LinearLayout.LayoutParams(-1,-2))
+        // Recalculate on every window resize, including Samsung DeX and split screen.
+        root.addOnLayoutChangeListener { view, left, _, right, _, _, _, _, _ ->
+            val available = (right-left-view.paddingLeft-view.paddingRight).coerceAtLeast(0)
+            val side = ((available-dp(840))/2).coerceAtLeast(0)
+            val horizontal = dp(20)+side
+            if (content.paddingLeft != horizontal || content.paddingRight != horizontal) {
+                content.setPadding(horizontal,dp(16),horizontal,dp(20))
+            }
+            val navSide = dp(5)+((available-dp(640))/2).coerceAtLeast(0)
+            if (nav.paddingLeft != navSide || nav.paddingRight != navSide) {
+                nav.setPadding(navSide,dp(7),navSide,dp(7))
+            }
+        }
         root.setOnApplyWindowInsetsListener { view, insets ->
             val bars = if (android.os.Build.VERSION.SDK_INT >= 30) insets.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout()) else null
             view.setPadding(bars?.left ?: insets.systemWindowInsetLeft, bars?.top ?: insets.systemWindowInsetTop, bars?.right ?: insets.systemWindowInsetRight, bars?.bottom ?: insets.systemWindowInsetBottom)
@@ -452,7 +465,7 @@ class MainActivity : Activity() {
 
             item.addView(
                 text(tab.second, 12f, if (selected) blue else muted, selected)
-                    .apply { gravity = Gravity.CENTER }
+                    .apply { gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
             )
 
             nav.addView(item, LinearLayout.LayoutParams(0, -2, 1f))
