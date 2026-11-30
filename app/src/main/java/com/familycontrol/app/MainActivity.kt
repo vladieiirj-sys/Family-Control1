@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.View
 import android.content.Intent
 import android.os.Process
 import android.provider.Settings
@@ -1259,7 +1260,7 @@ class MainActivity : Activity() {
                 val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
                 bar.max = limit
                 bar.progress = (elapsed / 60000L).toInt().coerceIn(0, limit)
-                bar.progressTintList = android.history.res.ColorStateList.valueOf(blue)
+                bar.progressTintList = android.content.res.ColorStateList.valueOf(blue)
                 summary.addView(bar, LinearLayout.LayoutParams(-1, dp(12)))
                 addLabel(summary, "Дневной лимит: "+formatUsage(limit*60000L), 14f, muted)
                 addLabel(summary, if (elapsed >= limit*60000L) "Лимит исчерпан" else "Осталось "+formatUsage(limit*60000L-elapsed), 14f, if (elapsed >= limit*60000L) orange else blue, true)
@@ -1300,7 +1301,7 @@ class MainActivity : Activity() {
                     val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
                     bar.max = 100
                     bar.progress = share
-                    bar.progressTintList = android.history.res.ColorStateList.valueOf(blue)
+                    bar.progressTintList = android.content.res.ColorStateList.valueOf(blue)
                     info.addView(bar, LinearLayout.LayoutParams(-1, dp(6)))
                     row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
                     row.addView(text("›", 24f, muted))
