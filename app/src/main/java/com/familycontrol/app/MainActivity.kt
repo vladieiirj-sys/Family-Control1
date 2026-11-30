@@ -1257,6 +1257,7 @@ class MainActivity : Activity() {
                     renderTab()
                 }.setNegativeButton("Отклонить") { _,_ -> aiPrefs.edit().remove("extra_request").apply(); renderTab() }.show()
         }
+        addCard(content, "Разрешения контроля", "Проверка возможностей Android", "◇") { showControlPermissions() }
         addCard(content, "Администратор устройства", if (DevicePolicyBridge(this).adminActive()) "Активирован" else "Не активирован", "◇") { showDeviceAdmin() }
         addCard(content, "Режим устройства", "Настроить детский режим и PIN", "◇") { setupChildMode() }
         addLabel(content, "FAMILY CONTROL", 12f, blue, true)
@@ -1285,6 +1286,32 @@ class MainActivity : Activity() {
                 showSettingsGroup(item.first)
             }
         }
+    }
+
+    private fun showControlPermissions() {
+        if (aiPrefs.getBoolean("child_mode", false)) { showChildMode(); return }
+        content.removeAllViews()
+        addCard(content, "Назад", "Настройки", "‹") { renderTab() }
+        val policy = DevicePolicyBridge(this)
+        addLabel(content, "Разрешения контроля", 26f, white, true)
+        addLabel(content, if (policy.ready()) "Режим: системное управление" else if (policy.adminActive()) "Режим: администратор устройства" else "Режим: стандартный", 16f, blue, true)
+        addCard(content, "Статистика использования", if (hasUsageAccess()) "Доступ предоставлен" else "Требуется разрешение", "◷") {
+            try { startActivityForResult(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS), 4206) }
+            catch (e: Exception) { Toast.makeText(this, "Откройте настройки доступа к статистике Android", Toast.LENGTH_LONG).show() }
+        }
+        addCard(content, "Администратор устройства", if (policy.adminActive()) "Активирован" else "Не активирован", "◇") { showDeviceAdmin() }
+        val notifications = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
+        val enabled = android.os.Build.VERSION.SDK_INT < 24 || notifications.areNotificationsEnabled()
+        addCard(content, "Уведомления", if (enabled) "Разрешены" else "Отключены", "◇") {
+            try {
+                val intent = if (android.os.Build.VERSION.SDK_INT >= 26)
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + packageName))
+                startActivityForResult(intent, 4206)
+            } catch (e: Exception) { Toast.makeText(this, "Откройте настройки уведомлений Android", Toast.LENGTH_LONG).show() }
+        }
+        addLabel(content, if (policy.ready()) "Системное ограничение поддерживаемых приложений доступно." else "Без Device Owner доступны статистика и уведомления. Блокировка отдельных приложений пока недоступна.", 14f, muted)
+        addCard(content, "Обновить статус", "Повторная проверка разрешений", "◇") { showControlPermissions() }
     }
 
     private fun showDeviceAdmin() {
@@ -1320,6 +1347,7 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == 4203 && ::content.isInitialized) showDeviceAdmin()
+        if (requestCode == 4206 && ::content.isInitialized) showControlPermissions()
     }
 
     private fun pinHash(pin: String, salt: ByteArray): String {
