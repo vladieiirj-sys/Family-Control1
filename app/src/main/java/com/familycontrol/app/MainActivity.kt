@@ -1078,6 +1078,17 @@ class MainActivity : Activity() {
 
     private var statisticsDay = 0
     private var statisticsPeriod = 7
+    private var statisticsCache: Map<Int, ManagedLimitRunner.DayUsage?> = emptyMap()
+    private var statisticsCacheAt = 0L
+    private var statisticsCacheDate = ""
+    private fun statisticsDateKey(): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.ROOT).format(java.util.Date()) + "|" + java.util.TimeZone.getDefault().id
+
+    private fun clearStatisticsCache() {
+        statisticsCache = emptyMap()
+        statisticsCacheAt = 0L
+        statisticsCacheDate = ""
+    }
     private fun showScreenTime() {
         content.removeAllViews()
 
@@ -1091,6 +1102,7 @@ class MainActivity : Activity() {
 
         addLabel(content, if (hasUsageAccess()) "Доступ к статистике: предоставлен" else "Доступ к статистике: не предоставлен", 13f, muted)
         if (!hasUsageAccess()) {
+            clearStatisticsCache()
             addCard(
                 content,
                 "Подключить статистику",
@@ -1119,17 +1131,35 @@ class MainActivity : Activity() {
             content.addView(periods)
             val history = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             content.addView(history)
-            addLabel(history,"Загрузка статистики…",14f,muted)
             val period = statisticsPeriod
-            val appContext = applicationContext
-            Thread {
-                val week = (period-1 downTo 0).associateWith { ManagedLimitRunner.dayUsage(appContext,it) }
-                runOnUiThread {
-                    if (isFinishing || isDestroyed || history.parent !== content || !history.isAttachedToWindow) return@runOnUiThread
-                    history.removeAllViews()
-                    renderUsageHistory(history,week)
-                }
-            }.start()
+            val dateKey = statisticsDateKey()
+            val fresh = statisticsCacheDate == dateKey &&
+                android.os.SystemClock.elapsedRealtime() - statisticsCacheAt < 60000L
+            val cached = if (fresh) statisticsCache else emptyMap()
+            if ((0 until period).all { cached.containsKey(it) }) {
+                renderUsageHistory(history,(period-1 downTo 0).associateWith { cached[it] })
+            } else {
+                addLabel(history,"Загрузка статистики…",14f,muted)
+                val appContext = applicationContext
+                Thread {
+                    val week = (period-1 downTo 0).associateWith { day ->
+                        if (cached.containsKey(day)) cached[day] else ManagedLimitRunner.dayUsage(appContext,day)
+                    }
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed || history.parent !== content || !history.isAttachedToWindow) return@runOnUiThread
+                        if (!hasUsageAccess() || statisticsDateKey() != dateKey) {
+                            clearStatisticsCache()
+                            showScreenTime()
+                            return@runOnUiThread
+                        }
+                        statisticsCache = cached + week
+                        statisticsCacheDate = dateKey
+                        statisticsCacheAt = if (fresh) statisticsCacheAt else android.os.SystemClock.elapsedRealtime()
+                        history.removeAllViews()
+                        renderUsageHistory(history,week)
+                    }
+                }.start()
+            }
         }
 
         addLabel(content, "НАСТРОЙКИ КОНТРОЛЯ", 13f, blue, true)
@@ -1286,6 +1316,7 @@ class MainActivity : Activity() {
                 "Повторно получить данные Android",
                 "🔄"
             ) {
+                clearStatisticsCache()
                 showScreenTime()
             }
     }
