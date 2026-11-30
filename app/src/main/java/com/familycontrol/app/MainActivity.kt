@@ -1312,6 +1312,34 @@ class MainActivity : Activity() {
                 }
                 history.addView(comparison,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(12) })
             }
+            val appTotals = mutableMapOf<String,Long>()
+            recorded.forEach { day ->
+                day.apps.forEach { (pkg,millis) ->
+                    appTotals[pkg] = (appTotals[pkg] ?: 0L) + millis
+                }
+            }
+            if (appTotals.isNotEmpty()) {
+                val ranking = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = shape(card,16)
+                    setPadding(dp(16),dp(12),dp(16),dp(12))
+                }
+                addLabel(ranking,"Топ приложений за период",18f,white,true)
+                val recentDays = (1..7).mapNotNull { allDays[it]?.takeIf { d -> d.elapsed > 0L } }
+                val earlierDays = (8..14).mapNotNull { allDays[it]?.takeIf { d -> d.elapsed > 0L } }
+                val comparable = recentDays.size == 7 && earlierDays.size == 7
+                appTotals.entries.sortedByDescending { it.value }.take(5).forEach { (pkg,millis) ->
+                    addLabel(ranking,getAppLabel(pkg)+" · "+formatUsage(millis),15f,white,true)
+                    if (comparable) {
+                        val recent = recentDays.sumOf { it.apps[pkg] ?: 0L }
+                        val earlier = earlierDays.sumOf { it.apps[pkg] ?: 0L }
+                        val delta = recent-earlier
+                        addLabel(ranking,"За последние 7 завершённых дней: "+(if(delta >= 0L) "+" else "−")+formatUsage(kotlin.math.abs(delta)),13f,muted)
+                    }
+                }
+                if (!comparable) addLabel(ranking,"Для недельной динамики нужны данные за 14 завершённых дней.",12f,muted)
+                history.addView(ranking,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(12) })
+            }
             val chart = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
             val peak = week.values.mapNotNull { it?.elapsed }.maxOrNull()?.coerceAtLeast(1L) ?: 1L
             for ((day, data) in week.filterKeys { statisticsPeriod != 365 || it % 7 == 0 || it == statisticsDay }) {
