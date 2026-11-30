@@ -1,0 +1,53 @@
+package com.familycontrol.app
+
+import android.content.SharedPreferences
+import java.lang.reflect.Proxy
+import java.util.Calendar
+import org.junit.Assert.*
+import org.junit.Test
+
+class LimitRulesTest {
+    private fun prefs(vararg entries: Pair<String, Any>): SharedPreferences {
+        val values = entries.toMap()
+        return Proxy.newProxyInstance(SharedPreferences::class.java.classLoader,
+            arrayOf(SharedPreferences::class.java)) { _, method, args ->
+            when (method.name) {
+                "getBoolean", "getInt", "getLong", "getString" -> values[args!![0]] ?: args[1]
+                "contains" -> values.containsKey(args!![0])
+                else -> error("Unexpected preference method: " + method.name)
+            }
+        } as SharedPreferences
+    }
+    private fun time(day: Int, hour: Int, minute: Int = 0): Calendar =
+        Calendar.getInstance().apply { clear(); set(2026, Calendar.NOVEMBER, day, hour, minute) }
+
+    @Test fun dailyLimitBoundary() {
+        val p = prefs("child_mode" to true, "daily_enabled" to true, "day_0" to 60)
+        val now = time(30, 12)
+        assertNull(LimitRules.evaluate(p,"app",0,3599999,false,now))
+        assertEquals(LimitRules.Reason.DAILY_LIMIT, LimitRules.evaluate(p,"app",0,3600000,false,now))
+    }
+    @Test fun parentAndExemptAppsAreNotBlocked() {
+        val p = prefs("app_mode_app" to "blocked")
+        assertNull(LimitRules.evaluate(p,"app",0,0,false))
+        assertNull(LimitRules.evaluate(prefs("child_mode" to true,"app_mode_app" to "blocked"),"app",0,0,true))
+    }
+    @Test fun overnightRestUsesPreviousDay() {
+        val p = prefs("rest_enabled" to true,"rest_day_0" to true,"rest_day_1" to false)
+        assertTrue(LimitRules.resting(p,time(30,22)))
+        assertTrue(LimitRules.resting(p,time(1,6).apply { add(Calendar.MONTH,1) }))
+        assertFalse(LimitRules.resting(p,time(1,7).apply { add(Calendar.MONTH,1) }))
+    }
+    @Test fun schoolBreakAndEnd() {
+        val p = prefs("school_enabled" to true,"school_break_start_0_0" to 600,"school_break_end_0_0" to 615)
+        assertTrue(LimitRules.schoolActive(p,time(30,9)))
+        assertFalse(LimitRules.schoolActive(p,time(30,10)))
+        assertTrue(LimitRules.schoolActive(p,time(30,10,15)))
+        assertFalse(LimitRules.schoolActive(p,time(30,15)))
+    }
+    @Test fun extraTimeDoesNotOverrideExplicitBlock() {
+        val now = time(30,12)
+        val p = prefs("child_mode" to true,"app_mode_app" to "blocked","extra_until" to (now.timeInMillis+60000))
+        assertEquals(LimitRules.Reason.APP_BLOCKED,LimitRules.evaluate(p,"app",0,0,false,now))
+    }
+}
