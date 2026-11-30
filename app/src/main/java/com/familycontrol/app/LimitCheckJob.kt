@@ -11,15 +11,18 @@ object ManagedLimitRunner {
         val ops = context.getSystemService(android.content.Context.APP_OPS_SERVICE) as android.app.AppOpsManager
         return ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,android.os.Process.myUid(),context.packageName)==android.app.AppOpsManager.MODE_ALLOWED
     }
-    private fun getTodayUsage(context: android.content.Context, schoolOnly: Boolean = false): UsageResult? {
+    private fun getTodayUsage(context: android.content.Context, schoolOnly: Boolean = false, daysAgo: Int = 0): UsageResult? {
         val manager = context.getSystemService(android.content.Context.USAGE_STATS_SERVICE) as UsageStatsManager
-        val now = System.currentTimeMillis()
-        val midnight = Calendar.getInstance().apply {
+        val current = System.currentTimeMillis()
+        val day = Calendar.getInstance().apply {
+            add(Calendar.DAY_OF_YEAR, -daysAgo.coerceIn(0, 6))
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
+        }
+        val midnight = day.timeInMillis
+        val now = minOf(current, (day.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis)
         val lookback = Calendar.getInstance().apply {
             timeInMillis = midnight
             add(Calendar.DAY_OF_YEAR, -1)
@@ -78,6 +81,14 @@ object ManagedLimitRunner {
 
     internal fun elapsedToday(context: android.content.Context): Long? =
         if (hasUsageAccess(context)) runCatching { getTodayUsage(context)?.elapsed }.getOrNull() else null
+
+    internal data class DayUsage(val elapsed: Long, val apps: Map<String, Long>)
+    internal fun dayUsage(context: android.content.Context, daysAgo: Int): DayUsage? =
+        if (hasUsageAccess(context)) runCatching {
+            getTodayUsage(context, daysAgo = daysAgo)?.let { result ->
+                DayUsage(result.elapsed, result.rows.associate { it.packageName to it.totalTimeInForeground })
+            }
+        }.getOrNull() else null
 
     @Synchronized fun reconcile(context: android.content.Context) {
         val policy = DevicePolicyBridge(context)
