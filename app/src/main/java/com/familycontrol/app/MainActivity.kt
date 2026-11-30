@@ -1104,114 +1104,19 @@ class MainActivity : Activity() {
                 periods.addView(option,LinearLayout.LayoutParams(0,-2,1f))
             }
             content.addView(periods)
-            val week = (statisticsPeriod-1 downTo 0).associateWith { ManagedLimitRunner.dayUsage(this, it) }
-            val selectedDay = week[statisticsDay]
-            val result = selectedDay?.apps?.map { DailyUsage(it.key,it.value) }?.sortedByDescending { it.totalTimeInForeground }
-            addLabel(content, "Последние $statisticsPeriod дней", 20f, white, true)
-            val chart = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
-            val peak = week.values.mapNotNull { it?.elapsed }.maxOrNull()?.coerceAtLeast(1L) ?: 1L
-            for ((day, data) in week) {
-                val date = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR,-day) }
-                val column = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    setPadding(dp(2),dp(4),dp(2),dp(4))
-                    if (day == statisticsDay) background = shape(cardLight,12)
-                    setOnClickListener { statisticsDay = day; showScreenTime() }
+            val history = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            content.addView(history)
+            addLabel(history,"Загрузка статистики…",14f,muted)
+            val period = statisticsPeriod
+            val appContext = applicationContext
+            Thread {
+                val week = (period-1 downTo 0).associateWith { ManagedLimitRunner.dayUsage(appContext,it) }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed || history.parent !== content || !history.isAttachedToWindow) return@runOnUiThread
+                    history.removeAllViews()
+                    renderUsageHistory(history,week)
                 }
-                val height = if (data == null || data.elapsed == 0L) 0 else (data.elapsed * 88 / peak).toInt().coerceIn(2,88)
-                val track = android.widget.FrameLayout(this)
-                val fill = View(this).apply { background = shape(if(day == statisticsDay) blue else muted, 5) }
-                track.addView(fill, android.widget.FrameLayout.LayoutParams(dp(18),dp(height),Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
-                column.addView(track,LinearLayout.LayoutParams(-1,dp(92)))
-                column.addView(text(java.text.SimpleDateFormat(if(statisticsPeriod > 7) "d" else "EE",java.util.Locale("ru")).format(date.time),12f,white).apply { gravity = Gravity.CENTER })
-                column.contentDescription = java.text.SimpleDateFormat("d MMMM",java.util.Locale("ru")).format(date.time) + ": " + (data?.let { formatUsage(it.elapsed) } ?: "нет данных")
-                chart.addView(column,if(statisticsPeriod > 7) LinearLayout.LayoutParams(dp(36),-2) else LinearLayout.LayoutParams(0,-2,1f))
-            }
-            if (statisticsPeriod > 7) {
-                val scroller = android.widget.HorizontalScrollView(this).apply { addView(chart) }
-                content.addView(scroller,LinearLayout.LayoutParams(-1,-2))
-                scroller.post { scroller.scrollTo(((statisticsPeriod-1-statisticsDay)*dp(36)-scroller.width/2).coerceAtLeast(0),0) }
-            } else content.addView(chart,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(12) })
-            addLabel(content,"История зависит от срока хранения событий Android. Пустой день может означать отсутствие данных.",12f,muted)
-            val usage = result.orEmpty()
-            if (result == null) {
-                addLabel(content, "Android не вернул статистику. Проверь доступ и разблокировку устройства.", 13f, orange)
-            }
-            val total = usage.sumOf { it.totalTimeInForeground }
-
-            val elapsed = selectedDay?.elapsed
-            val limit = LimitRules.dailyMinutes(aiPrefs)
-            val summary = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                background = shape(card, 24)
-                setPadding(dp(20), dp(18), dp(20), dp(18))
-            }
-            addLabel(summary, (if(statisticsDay == 0) "Сегодня · " else "")+java.text.SimpleDateFormat("d MMMM", java.util.Locale("ru")).format(Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR,-statisticsDay) }.time), 14f, muted)
-            addLabel(summary, elapsed?.let { formatUsage(it) } ?: "Нет данных", 36f, white, true)
-            if (statisticsDay == 0 && limit > 0 && elapsed != null) {
-                val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
-                bar.max = limit
-                bar.progress = (elapsed / 60000L).toInt().coerceIn(0, limit)
-                bar.progressTintList = android.content.res.ColorStateList.valueOf(blue)
-                summary.addView(bar, LinearLayout.LayoutParams(-1, dp(12)))
-                addLabel(summary, "Дневной лимит: "+formatUsage(limit*60000L), 14f, muted)
-                addLabel(summary, if (elapsed >= limit*60000L) "Лимит исчерпан" else "Осталось "+formatUsage(limit*60000L-elapsed), 14f, if (elapsed >= limit*60000L) orange else blue, true)
-            } else addLabel(summary, if(statisticsDay == 0) "Дневной лимит не задан или нет данных" else "История по данным Android", 14f, muted)
-            content.addView(summary, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(16) })
-
-            addLabel(
-                content,
-                "ЧАЩЕ ИСПОЛЬЗУЕМЫЕ ПРИЛОЖЕНИЯ",
-                13f, blue, true
-            )
-
-            if (usage.isEmpty()) {
-                addLabel(
-                    content,
-                    "Нет событий использования. Открой другое приложение, вернись и обнови статистику.",
-                    13f, muted
-                )
-            } else {
-                usage.forEach { item ->
-                    val row = LinearLayout(this).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        gravity = Gravity.CENTER_VERTICAL
-                        background = shape(card, 16)
-                        setPadding(dp(12), dp(12), dp(12), dp(12))
-                    }
-                    val image = ImageView(this)
-                    try { image.setImageDrawable(packageManager.getApplicationIcon(item.packageName)) }
-                    catch (e: Exception) { image.setImageResource(android.R.drawable.sym_def_app_icon) }
-                    row.addView(image, LinearLayout.LayoutParams(dp(42), dp(42)))
-                    val info = LinearLayout(this).apply {
-                        orientation = LinearLayout.VERTICAL
-                        setPadding(dp(12), 0, 0, 0)
-                    }
-                    addLabel(info, getAppLabel(item.packageName), 15f, white, true)
-                    val share = if (total > 0) (item.totalTimeInForeground * 100 / total).toInt() else 0
-                    addLabel(info, formatUsage(item.totalTimeInForeground) + " · " + share + "%", 13f, muted)
-                    val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
-                    bar.max = 100
-                    bar.progress = share
-                    bar.progressTintList = android.content.res.ColorStateList.valueOf(blue)
-                    info.addView(bar, LinearLayout.LayoutParams(-1, dp(6)))
-                    row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
-                    row.addView(text("›", 24f, muted))
-                    row.isFocusable = true
-                    row.setOnClickListener { showAppStatistics(item.packageName) }
-                    content.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-                }
-            }
-
-            addCard(
-                content,
-                "Обновить статистику",
-                "Повторно получить данные Android",
-                "🔄"
-            ) {
-                showScreenTime()
-            }
+            }.start()
         }
 
         addLabel(content, "НАСТРОЙКИ КОНТРОЛЯ", 13f, blue, true)
@@ -1260,6 +1165,116 @@ class MainActivity : Activity() {
         ) {
             showModule("Статистика")
         }
+    }
+
+    private fun renderUsageHistory(history: LinearLayout, week: Map<Int, ManagedLimitRunner.DayUsage?>) {
+            val selectedDay = week[statisticsDay]
+            val result = selectedDay?.apps?.map { DailyUsage(it.key,it.value) }?.sortedByDescending { it.totalTimeInForeground }
+            addLabel(history, "Последние $statisticsPeriod дней", 20f, white, true)
+            val chart = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
+            val peak = week.values.mapNotNull { it?.elapsed }.maxOrNull()?.coerceAtLeast(1L) ?: 1L
+            for ((day, data) in week) {
+                val date = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR,-day) }
+                val column = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    setPadding(dp(2),dp(4),dp(2),dp(4))
+                    if (day == statisticsDay) background = shape(cardLight,12)
+                    setOnClickListener { statisticsDay = day; showScreenTime() }
+                }
+                val height = if (data == null || data.elapsed == 0L) 0 else (data.elapsed * 88 / peak).toInt().coerceIn(2,88)
+                val track = android.widget.FrameLayout(this)
+                val fill = View(this).apply { background = shape(if(day == statisticsDay) blue else muted, 5) }
+                track.addView(fill, android.widget.FrameLayout.LayoutParams(dp(18),dp(height),Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+                column.addView(track,LinearLayout.LayoutParams(-1,dp(92)))
+                column.addView(text(java.text.SimpleDateFormat(if(statisticsPeriod > 7) "d" else "EE",java.util.Locale("ru")).format(date.time),12f,white).apply { gravity = Gravity.CENTER })
+                column.contentDescription = java.text.SimpleDateFormat("d MMMM",java.util.Locale("ru")).format(date.time) + ": " + (data?.let { formatUsage(it.elapsed) } ?: "нет данных")
+                chart.addView(column,if(statisticsPeriod > 7) LinearLayout.LayoutParams(dp(36),-2) else LinearLayout.LayoutParams(0,-2,1f))
+            }
+            if (statisticsPeriod > 7) {
+                val scroller = android.widget.HorizontalScrollView(this).apply { addView(chart) }
+                history.addView(scroller,LinearLayout.LayoutParams(-1,-2))
+                scroller.post { scroller.scrollTo(((statisticsPeriod-1-statisticsDay)*dp(36)-scroller.width/2).coerceAtLeast(0),0) }
+            } else history.addView(chart,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(12) })
+            addLabel(history,"История зависит от срока хранения событий Android. Пустой день может означать отсутствие данных.",12f,muted)
+            val usage = result.orEmpty()
+            if (result == null) {
+                addLabel(history, "Android не вернул статистику. Проверь доступ и разблокировку устройства.", 13f, orange)
+            }
+            val total = usage.sumOf { it.totalTimeInForeground }
+
+            val elapsed = selectedDay?.elapsed
+            val limit = LimitRules.dailyMinutes(aiPrefs)
+            val summary = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = shape(card, 24)
+                setPadding(dp(20), dp(18), dp(20), dp(18))
+            }
+            addLabel(summary, (if(statisticsDay == 0) "Сегодня · " else "")+java.text.SimpleDateFormat("d MMMM", java.util.Locale("ru")).format(Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR,-statisticsDay) }.time), 14f, muted)
+            addLabel(summary, elapsed?.let { formatUsage(it) } ?: "Нет данных", 36f, white, true)
+            if (statisticsDay == 0 && limit > 0 && elapsed != null) {
+                val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+                bar.max = limit
+                bar.progress = (elapsed / 60000L).toInt().coerceIn(0, limit)
+                bar.progressTintList = android.history.res.ColorStateList.valueOf(blue)
+                summary.addView(bar, LinearLayout.LayoutParams(-1, dp(12)))
+                addLabel(summary, "Дневной лимит: "+formatUsage(limit*60000L), 14f, muted)
+                addLabel(summary, if (elapsed >= limit*60000L) "Лимит исчерпан" else "Осталось "+formatUsage(limit*60000L-elapsed), 14f, if (elapsed >= limit*60000L) orange else blue, true)
+            } else addLabel(summary, if(statisticsDay == 0) "Дневной лимит не задан или нет данных" else "История по данным Android", 14f, muted)
+            history.addView(summary, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(16) })
+
+            addLabel(
+                history,
+                "ЧАЩЕ ИСПОЛЬЗУЕМЫЕ ПРИЛОЖЕНИЯ",
+                13f, blue, true
+            )
+
+            if (usage.isEmpty()) {
+                addLabel(
+                    history,
+                    "Нет событий использования. Открой другое приложение, вернись и обнови статистику.",
+                    13f, muted
+                )
+            } else {
+                usage.forEach { item ->
+                    val row = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        background = shape(card, 16)
+                        setPadding(dp(12), dp(12), dp(12), dp(12))
+                    }
+                    val image = ImageView(this)
+                    try { image.setImageDrawable(packageManager.getApplicationIcon(item.packageName)) }
+                    catch (e: Exception) { image.setImageResource(android.R.drawable.sym_def_app_icon) }
+                    row.addView(image, LinearLayout.LayoutParams(dp(42), dp(42)))
+                    val info = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(12), 0, 0, 0)
+                    }
+                    addLabel(info, getAppLabel(item.packageName), 15f, white, true)
+                    val share = if (total > 0) (item.totalTimeInForeground * 100 / total).toInt() else 0
+                    addLabel(info, formatUsage(item.totalTimeInForeground) + " · " + share + "%", 13f, muted)
+                    val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+                    bar.max = 100
+                    bar.progress = share
+                    bar.progressTintList = android.history.res.ColorStateList.valueOf(blue)
+                    info.addView(bar, LinearLayout.LayoutParams(-1, dp(6)))
+                    row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+                    row.addView(text("›", 24f, muted))
+                    row.isFocusable = true
+                    row.setOnClickListener { showAppStatistics(item.packageName) }
+                    history.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+                }
+            }
+
+            addCard(
+                history,
+                "Обновить статистику",
+                "Повторно получить данные Android",
+                "🔄"
+            ) {
+                showScreenTime()
+            }
     }
 
     private fun showAppStatistics(pkg: String) {
