@@ -6,11 +6,12 @@ import java.util.Calendar
 
 object ManagedLimitRunner {
     private data class DailyUsage(val packageName: String,val totalTimeInForeground: Long)
+    private data class UsageResult(val rows: List<DailyUsage>, val elapsed: Long)
     internal fun hasUsageAccess(context: android.content.Context): Boolean {
         val ops = context.getSystemService(android.content.Context.APP_OPS_SERVICE) as android.app.AppOpsManager
         return ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,android.os.Process.myUid(),context.packageName)==android.app.AppOpsManager.MODE_ALLOWED
     }
-    private fun getTodayUsage(context: android.content.Context, schoolOnly: Boolean = false): List<DailyUsage>? {
+    private fun getTodayUsage(context: android.content.Context, schoolOnly: Boolean = false): UsageResult? {
         val manager = context.getSystemService(android.content.Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val now = System.currentTimeMillis()
         val midnight = Calendar.getInstance().apply {
@@ -27,10 +28,12 @@ object ManagedLimitRunner {
         val prefs = context.getSharedPreferences("family_rules", 0)
         val active = mutableMapOf<String, Long>()
         val totals = mutableMapOf<String, Long>()
+        val intervals = mutableListOf<Pair<Long, Long>>()
         fun close(pkg: String, end: Long) {
             val start = active.remove(pkg) ?: return
             val from = maxOf(start, midnight)
             val until = minOf(end, now)
+            if (until > from && !schoolOnly) intervals.add(from to until)
             var duration = (until - from).coerceAtLeast(0L)
             if (schoolOnly) {
                 duration = 0L
@@ -59,13 +62,19 @@ object ManagedLimitRunner {
             }
         }
         active.keys.toList().forEach { close(it, now) }
-        return totals.filterValues { it > 0L }.map { DailyUsage(it.key, it.value) }
-            .sortedByDescending { it.totalTimeInForeground }
+        var elapsed = 0L
+        var end = midnight
+        for ((from, until) in intervals.sortedBy { it.first }) {
+            elapsed += (until - maxOf(from, end)).coerceAtLeast(0L)
+            end = maxOf(end, until)
+        }
+        return UsageResult(totals.filterValues { it > 0L }.map { DailyUsage(it.key, it.value) }
+            .sortedByDescending { it.totalTimeInForeground }, elapsed)
     }
 
 
     internal fun usageSnapshot(context: android.content.Context, schoolOnly: Boolean = false): Map<String, Long>? =
-        if (hasUsageAccess(context)) runCatching { getTodayUsage(context, schoolOnly)?.associate { it.packageName to it.totalTimeInForeground } }.getOrNull() else null
+        if (hasUsageAccess(context)) runCatching { getTodayUsage(context, schoolOnly)?.rows?.associate { it.packageName to it.totalTimeInForeground } }.getOrNull() else null
 
     @Synchronized fun reconcile(context: android.content.Context) {
         val policy = DevicePolicyBridge(context)
@@ -83,7 +92,7 @@ object ManagedLimitRunner {
         if (policy.adminActive() && !policy.ready()) {
             val daily = LimitRules.dailyMinutes(aiPrefs)
             val exhausted = child && usage != null && daily > 0 &&
-                usage.sumOf { it.totalTimeInForeground } >= daily * 60000L &&
+                usage.elapsed >= daily * 60000L &&
                 System.currentTimeMillis() >= aiPrefs.getLong("extra_until", 0L)
             val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date())
             if (!exhausted && (!child || usage != null || daily <= 0 ||
@@ -108,8 +117,8 @@ object ManagedLimitRunner {
         val next = previous.toMutableSet()
         val apps = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)
             .map { it.activityInfo.packageName }.toSet() + previous
-        val totals = usage.orEmpty().associate { it.packageName to it.totalTimeInForeground }
-        val total = totals.values.sum()
+        val totals = usage?.rows.orEmpty().associate { it.packageName to it.totalTimeInForeground }
+        val total = usage?.elapsed ?: 0L
         for (pkg in apps) {
             val eligible = policy.eligible(pkg)
             val reason = LimitRules.evaluate(aiPrefs,pkg,totals[pkg] ?: 0L,total,false)
