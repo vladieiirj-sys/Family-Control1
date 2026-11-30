@@ -27,6 +27,45 @@ class LimitRulesTest {
         assertNull(LimitRules.evaluate(p,"app",0,3599999,false,now))
         assertEquals(LimitRules.Reason.DAILY_LIMIT, LimitRules.evaluate(p,"app",0,3600000,false,now))
     }
+
+    @Test fun notifyOnlyStillEnforcesIndividualLimitsAndExplicitBlocks() {
+        val p = prefs(
+            "child_mode" to true, "daily_enabled" to true, "day_0" to 60,
+            "daily_consequence" to "NOTIFY_ONLY", "app_mode_limited" to "limited",
+            "app_minutes_limited" to 15, "app_mode_blocked" to "blocked"
+        )
+        val now = time(30, 12)
+        assertNull(LimitRules.evaluate(p, "unlimited", 0, 3_600_000L, false, now))
+        assertEquals(LimitRules.Reason.APP_LIMIT, LimitRules.evaluate(p, "limited", 900_000L, 3_600_000L, false, now))
+        assertEquals(LimitRules.Reason.APP_BLOCKED, LimitRules.evaluate(p, "blocked", 0, 3_600_000L, false, now))
+    }
+
+    @Test fun notifyOnlyStillEnforcesRestAndSchoolSchedules() {
+        val p = prefs(
+            "child_mode" to true, "daily_enabled" to true, "day_0" to 60,
+            "daily_consequence" to "NOTIFY_ONLY", "rest_enabled" to true,
+            "school_enabled" to true
+        )
+        assertEquals(LimitRules.Reason.REST, LimitRules.evaluate(p, "app", 0, 3_600_000L, false, time(30, 22)))
+        assertEquals(LimitRules.Reason.SCHOOL, LimitRules.evaluate(p, "app", 0, 3_600_000L, false, time(30, 10)))
+    }
+
+    @Test fun notificationModesSupportExistingAndUnmanagedDevices() {
+        val automatic = LimitRules.DailyConsequence.read(prefs("daily_consequence" to "unknown"))
+        assertEquals(LimitRules.DailyConsequence.AUTOMATIC, automatic)
+        assertTrue(automatic.sendsNotification(owner = false, admin = true))
+        assertFalse(automatic.sendsNotification(owner = true, admin = true))
+        assertFalse(automatic.sendsNotification(owner = false, admin = false))
+        assertTrue(LimitRules.DailyConsequence.NOTIFY_ONLY.sendsNotification(owner = false, admin = false))
+        assertTrue(LimitRules.DailyConsequence.RESTRICT_AND_NOTIFY.sendsNotification(owner = true, admin = true))
+    }
+
+    @Test fun legacyLimitRemainsDefaultOnDaysWithoutOverrides() {
+        val p = prefs("limit_minutes" to 75, "day_0" to 0, "day_2" to 120)
+        assertEquals(0, LimitRules.dailyMinutes(p, time(30, 12)))
+        assertEquals(75, LimitRules.dailyMinutes(p, time(30, 12).apply { add(Calendar.DAY_OF_YEAR, 1) }))
+        assertEquals(120, LimitRules.dailyMinutes(p, time(30, 12).apply { add(Calendar.DAY_OF_YEAR, 2) }))
+    }
     @Test fun parentAndExemptAppsAreNotBlocked() {
         val p = prefs("app_mode_app" to "blocked")
         assertNull(LimitRules.evaluate(p,"app",0,0,false))

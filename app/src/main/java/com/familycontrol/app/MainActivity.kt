@@ -176,7 +176,6 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (aiPrefs.contains("daily_enabled")) syncTodayLimit()
         reconcileManagedLimits()
 
         if (::content.isInitialized && currentTab == "Время" && !aiPrefs.getBoolean("child_mode",false)) {
@@ -499,7 +498,7 @@ class MainActivity : Activity() {
         val usage = if (hasUsageAccess()) try { getTodayUsage() } catch (e: Exception) { null } else null
         addLabel(hero, "СЕГОДНЯ · ЭКРАННОЕ ВРЕМЯ", 12f, blue, true)
         addLabel(hero, ManagedLimitRunner.elapsedToday(this)?.let { formatUsage(it) } ?: "—", 38f, white, true)
-        val limit = aiPrefs.getInt("limit_minutes", 0)
+        val limit = LimitRules.dailyMinutes(aiPrefs)
         addLabel(hero, if (limit > 0) "Дневной лимит: $limit мин · без блокировки" else "Дневной лимит не задан", 13f, muted)
         content.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16); bottomMargin = dp(16) })
         addLabel(content, "Быстрые действия", 20f, white, true)
@@ -740,44 +739,35 @@ class MainActivity : Activity() {
         addCard(content, "Назад", "Экранное время", "‹") { renderTab() }
         addLabel(content, "Дневной лимит", 28f, white, true)
         addLabel(content, "Настройте доступное время на каждый день", 14f, muted)
-        addLabel(content, "Пока настройки сохраняются без автоматической блокировки.", 13f, orange)
         val enabled = Switch(this).apply {
             text = "Дневной лимит"
             setTextColor(white)
-            isChecked = aiPrefs.getBoolean("daily_enabled", aiPrefs.getInt("limit_minutes",0)>0)
+            isChecked = LimitRules.dailyEnabled(aiPrefs)
         }
         content.addView(enabled)
         enabled.setOnCheckedChangeListener { _, checked ->
             aiPrefs.edit().putBoolean("daily_enabled",checked).apply()
-            syncTodayLimit()
             showLimitEditor()
         }
         if (!enabled.isChecked) return
         addCard(content, "Одинаково каждый день", "Установить общий лимит", "◷") {
-            chooseDuration(aiPrefs.getInt("day_0",120)) { value ->
+            chooseDuration(LimitRules.baseDailyMinutes(aiPrefs, 0)) { value ->
                 val edit = aiPrefs.edit()
                 for (i in weekdays.indices) edit.putInt("day_"+i,value)
                 edit.apply()
-                syncTodayLimit()
                 showLimitEditor()
             }
         }
         addLabel(content, "Расписание на неделю", 19f, white, true)
         weekdays.forEachIndexed { i, day ->
-            val value = aiPrefs.getInt("day_"+i, aiPrefs.getInt("limit_minutes",0).takeIf { it>0 } ?: 120)
+            val value = LimitRules.baseDailyMinutes(aiPrefs, i)
             addCard(content, day, if(value==0) "Без лимита" else formatUsage(value*60000L), "◷") {
                 chooseDuration(value) { chosen ->
                     aiPrefs.edit().putInt("day_"+i,chosen).apply()
-                    syncTodayLimit()
                     showLimitEditor()
                 }
             }
         }
-    }
-
-    private fun syncTodayLimit() {
-        val value = LimitRules.dailyMinutes(aiPrefs)
-        aiPrefs.edit().putInt("limit_minutes",value).apply()
     }
 
     private fun showSchoolMode() {
@@ -833,7 +823,7 @@ class MainActivity : Activity() {
         addCard(content,"Назад","Экранное время","‹") { renderTab() }
         addLabel(content,"Время отдыха",28f,white,true)
         addCard(content,"Школьный режим","Расписание и учебные приложения","▤") { showSchoolMode() }
-        addLabel(content,"Настройки расписания сохраняются локально. Блокировка пока не подключена.",14f,muted)
+        addLabel(content, "Ограничение приложений во время отдыха доступно в режиме Device Owner.", 14f, muted)
         val enabled = Switch(this).apply {
             text = "Расписание отдыха"
             setTextColor(white)
@@ -1153,24 +1143,88 @@ class MainActivity : Activity() {
             showRestSchedule()
         }
 
+        addCard(content, "Режимы контроля", "Готовые настройки лимита и отдыха", "🛡") { showControlPresets() }
         addCard(
-            content,
-            "Режимы контроля",
-            "Мягкий • Стандартный • Строгий • Максимальный • Пользовательский",
-            "🛡"
-        ) {
-            showModule("Режимы контроля")
-        }
+            content, "Наказания и последствия",
+            LimitRules.DailyConsequence.read(aiPrefs).label, "⚖"
+        ) { showDailyConsequences() }
+    }
 
-        addCard(
-            content,
-            "Наказания и последствия",
-            "Настраиваемые родителем ограничения",
-            "⚖"
-        ) {
-            showModule("Наказания и последствия")
-        }
+    private data class ControlPreset(val label: String, val dailyMinutes: Int, val restStartHour: Int?)
 
+    private fun showControlPresets() {
+        if (aiPrefs.getBoolean("child_mode", false)) { showChildMode(); return }
+        content.removeAllViews()
+        addCard(content, "Назад", "Экранное время", "‹") { showScreenTime() }
+        addLabel(content, "Режимы контроля", 26f, white, true)
+        val presets = listOf(
+            ControlPreset("Мягкий", 180, null),
+            ControlPreset("Стандартный", 120, 21),
+            ControlPreset("Строгий", 90, 20),
+            ControlPreset("Максимальный", 60, 19)
+        )
+        for (preset in presets) {
+            val rest = preset.restStartHour?.let { "отдых с ${it}:00 до 07:00" } ?: "расписание отдыха отключено"
+            val summary = formatUsage(preset.dailyMinutes * 60_000L) + " в день · " + rest
+            addCard(content, preset.label, summary, "◷") {
+                android.app.AlertDialog.Builder(this).setTitle("Применить режим «${preset.label}»?")
+                    .setMessage("$summary. Режим заменит дневные лимиты и расписание отдыха на всю неделю.")
+                    .setNegativeButton("Отмена", null)
+                    .setPositiveButton("Применить") { _, _ ->
+                        val edit = aiPrefs.edit().putBoolean("daily_enabled", true)
+                            .putBoolean("rest_enabled", preset.restStartHour != null)
+                        for (day in weekdays.indices) {
+                            edit.putInt("day_$day", preset.dailyMinutes)
+                            if (preset.restStartHour != null) edit.putBoolean("rest_day_$day", true)
+                        }
+                        preset.restStartHour?.let { edit.putInt("rest_start", it * 60).putInt("rest_end", 7 * 60) }
+                        edit.apply()
+                        reconcileManagedLimits()
+                        Toast.makeText(this, "Режим «${preset.label}» применён", Toast.LENGTH_SHORT).show()
+                    }.show()
+            }
+        }
+        addLabel(content, "Пользовательский", 19f, white, true)
+        addCard(content, "Дневной лимит", "Настроить по дням недели", "◷") { showLimitEditor() }
+        addCard(content, "Расписание отдыха", "Выбрать время и дни", "📅") { showRestSchedule() }
+    }
+
+    private fun showDailyConsequences() {
+        if (aiPrefs.getBoolean("child_mode", false)) { showChildMode(); return }
+        content.removeAllViews()
+        addCard(content, "Назад", "Экранное время", "‹") { showScreenTime() }
+        addLabel(content, "Наказания и последствия", 26f, white, true)
+        addLabel(content, "Действие после исчерпания общего дневного лимита", 14f, muted)
+        val selected = LimitRules.DailyConsequence.read(aiPrefs)
+        val options = LimitRules.DailyConsequence.entries
+        addCard(content, "Действие", selected.label, "◷") {
+            android.app.AlertDialog.Builder(this).setTitle("Выберите действие")
+                .setSingleChoiceItems(options.map { it.label }.toTypedArray(), options.indexOf(selected)) { dialog, index ->
+                    aiPrefs.edit().putString(LimitRules.DailyConsequence.KEY, options[index].name).apply()
+                    dialog.dismiss()
+                    reconcileManagedLimits()
+                    showDailyConsequences()
+                }.setNegativeButton("Отмена", null).show()
+        }
+        val policy = DevicePolicyBridge(this)
+        val status = when {
+            selected == LimitRules.DailyConsequence.NOTIFY_ONLY -> "После исчерпания дневного лимита приложение отправит уведомление."
+            policy.ready() -> "После исчерпания дневного лимита Android ограничит поддерживаемые приложения."
+            selected == LimitRules.DailyConsequence.RESTRICT_AND_NOTIFY -> "Уведомления доступны. Для ограничения приложений нужен режим Device Owner."
+            policy.adminActive() -> "В режиме администратора устройства отправляется уведомление."
+            else -> "Автоматическое действие требует настройки управления устройством."
+        }
+        addLabel(content, status, 14f, muted)
+        addCard(content, "Разрешения контроля", "Проверить управление устройством и доступ к статистике", "◇") {
+            showControlPermissions()
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            addCard(content, "Разрешить уведомления", "Окончание экранного времени", "◇") {
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4205)
+            }
+        }
     }
 
     private fun loadUsageHistory(
@@ -1380,7 +1434,7 @@ class MainActivity : Activity() {
         if (pending > 0) addCard(content,"Запрос дополнительного времени","$pending мин · ожидает решения","◷") {
             android.app.AlertDialog.Builder(this).setTitle("Запрос: $pending мин").setMessage("Одобрить добавление времени к дневному лимиту на сегодня?")
                 .setPositiveButton("Одобрить") { _,_ ->
-                    val day = java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.ROOT).format(java.util.Date())
+                    val day = LimitRules.dateKey(Calendar.getInstance())
                     val old = if(aiPrefs.getString("extra_day","")==day) aiPrefs.getInt("extra_minutes",0) else 0
                     aiPrefs.edit().putString("extra_day",day).putInt("extra_minutes",(old+pending).coerceAtMost(1440)).remove("extra_request").apply()
                     renderTab()
@@ -1514,9 +1568,8 @@ class MainActivity : Activity() {
 
     private fun reconcileManagedLimits() {
         ManagedLimitRunner.reconcile(this)
-        val policy = DevicePolicyBridge(this)
         val scheduler = getSystemService(JOB_SCHEDULER_SERVICE) as android.app.job.JobScheduler
-        if ((!policy.ready() && !policy.adminActive()) || !aiPrefs.getBoolean("child_mode", false)) {
+        if (!ManagedLimitRunner.needsBackgroundChecks(this)) {
             scheduler.cancel(4201)
             scheduler.cancel(4202)
             return
@@ -1535,11 +1588,11 @@ class MainActivity : Activity() {
             try { startActivity(Intent(Intent.ACTION_DIAL,android.net.Uri.parse("tel:112"))) }
             catch(e: Exception) { Toast.makeText(this,"Откройте системный телефон или экран экстренного вызова",Toast.LENGTH_LONG).show() }
         }
-        addLabel(content,"Настройки ограничений доступны родителю. Системная блокировка пока не включена.",14f,muted)
+        addLabel(content, "Настройки ограничений доступны родителю.", 14f, muted)
         val usage = ManagedLimitRunner.elapsedToday(this)
         addLabel(content,"Сегодня: "+(usage?.let { formatUsage(it) } ?: "Нет данных"),22f,blue,true)
         val limit = LimitRules.dailyMinutes(aiPrefs)
-        addLabel(content, if (LimitRules.resting(aiPrefs)) "Сейчас время отдыха (без системной блокировки)" else "Время отдыха сейчас не активно",14f,muted)
+        addLabel(content, if (LimitRules.resting(aiPrefs)) "Сейчас время отдыха" else "Время отдыха сейчас не активно",14f,muted)
         if (usage != null && limit > 0) addLabel(content,"Осталось: "+formatUsage((limit*60000L-usage).coerceAtLeast(0L)),18f,blue,true)
         addLabel(content,if(limit>0) "Дневной лимит: "+formatUsage(limit*60000L) else "Дневной лимит не задан")
         if (usage != null && limit > 0 && usage >= limit*60000L) {

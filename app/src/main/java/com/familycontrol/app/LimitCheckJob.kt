@@ -90,58 +90,99 @@ object ManagedLimitRunner {
             }
         }.getOrNull() else null
 
+    internal fun needsBackgroundChecks(context: android.content.Context): Boolean {
+        val prefs = context.getSharedPreferences("family_rules", 0)
+        if (!prefs.getBoolean("child_mode", false)) return false
+        val policy = DevicePolicyBridge(context)
+        return policy.ready() || LimitRules.DailyConsequence.read(prefs)
+            .sendsNotification(owner = false, admin = policy.adminActive())
+    }
+
     @Synchronized fun reconcile(context: android.content.Context) {
         val policy = DevicePolicyBridge(context)
-        val aiPrefs = context.getSharedPreferences("family_rules",0)
-        val nm = context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-        if (!policy.ready() && !policy.adminActive()) {
-            nm.cancel(4204)
-            aiPrefs.edit().remove("admin_lock_day").apply()
-            return
-        }
-        val packageManager = context.packageManager
-        val previous = aiPrefs.getStringSet("managed_suspended", emptySet()).orEmpty().toSet()
-        val child = aiPrefs.getBoolean("child_mode",false)
-        val usage = if (child && hasUsageAccess(context)) runCatching { getTodayUsage(context) }.getOrNull() else null
-        if (policy.adminActive() && !policy.ready()) {
-            val daily = LimitRules.dailyMinutes(aiPrefs)
-            val exhausted = child && usage != null && daily > 0 &&
-                usage.elapsed >= daily * 60000L &&
-                System.currentTimeMillis() >= aiPrefs.getLong("extra_until", 0L)
-            val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date())
-            if (!exhausted && (!child || usage != null || daily <= 0 ||
-                    System.currentTimeMillis() < aiPrefs.getLong("extra_until", 0L))) {
-                nm.cancel(4204)
-                aiPrefs.edit().remove("admin_lock_day").apply()
-            }
-            // Notify rather than repeatedly locking a device that may be needed for calls.
-            if (exhausted && aiPrefs.getString("admin_lock_day", "") != day) {
-                if (android.os.Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(android.app.NotificationChannel("family_limits", "Лимиты Family Control", android.app.NotificationManager.IMPORTANCE_DEFAULT))
-                val intent = android.app.PendingIntent.getActivity(context, 4204, Intent(context, MainActivity::class.java), android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
-                val builder = if (android.os.Build.VERSION.SDK_INT >= 26) android.app.Notification.Builder(context, "family_limits") else android.app.Notification.Builder(context)
-                val notification = builder.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Экранное время закончилось").setContentText("Откройте Family Control для запроса дополнительного времени").setContentIntent(intent).setAutoCancel(true).build()
-                if (android.os.Build.VERSION.SDK_INT < 24 || nm.areNotificationsEnabled()) {
-                    runCatching { nm.notify(4204, notification) }.onSuccess { aiPrefs.edit().putString("admin_lock_day", day).apply() }
-                }
-            }
-            return
-        }
-        nm.cancel(4204)
-        aiPrefs.edit().remove("admin_lock_day").apply()
+        val prefs = context.getSharedPreferences("family_rules", 0)
+        val owner = policy.ready()
+        val consequence = LimitRules.DailyConsequence.read(prefs)
+        val notify = consequence.sendsNotification(owner, policy.adminActive())
+        val child = prefs.getBoolean("child_mode", false)
+        val now = Calendar.getInstance()
+        val day = LimitRules.dateKey(now)
+        val usage = if (child && (owner || notify) && hasUsageAccess(context)) {
+            runCatching { getTodayUsage(context) }.getOrNull()
+        } else null
+        val daily = LimitRules.dailyMinutes(prefs, now)
+        val dailyReached = usage?.let { daily > 0 && it.elapsed >= daily * 60_000L }
+        updateDailyNotification(
+            context, prefs, day,
+            if (notify && child && daily > 0 && !LimitRules.extraTimeActive(prefs, now)) dailyReached else false
+        )
+        if (!owner) return
+
+        val previous = prefs.getStringSet("managed_suspended", emptySet()).orEmpty().toSet()
         val next = previous.toMutableSet()
-        val apps = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)
+        val apps = context.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
             .map { it.activityInfo.packageName }.toSet() + previous
         val totals = usage?.rows.orEmpty().associate { it.packageName to it.totalTimeInForeground }
-        val total = usage?.elapsed ?: 0L
+        val quotaDay = prefs.getString("managed_quota_day", null)
+        val previousAppLimits = prefs.getStringSet("managed_app_limits", emptySet()).orEmpty()
+        val previousDailyLimit = prefs.getInt("managed_daily_quota", 0)
+        val reachedAppLimits = mutableSetOf<String>()
         for (pkg in apps) {
-            val eligible = policy.eligible(pkg)
-            val reason = LimitRules.evaluate(aiPrefs,pkg,totals[pkg] ?: 0L,total,false)
-            val blocked = child && eligible && (reason != null || (usage == null && pkg in previous))
-            if (blocked && pkg !in previous && policy.apply(pkg,true)) next.add(pkg)
-            if (!blocked && pkg in previous && policy.apply(pkg,false)) next.remove(pkg)
+            val appLimit = LimitRules.individualLimitMinutes(prefs, pkg)
+            val appReached = if (usage != null) {
+                appLimit > 0 && (totals[pkg] ?: 0L) >= appLimit * 60_000L
+            } else {
+                appLimit > 0 && pkg in previous && (quotaDay == null ||
+                    (quotaDay == day && "$appLimit:$pkg" in previousAppLimits))
+            }
+            if (usage != null && appReached) reachedAppLimits.add("$appLimit:$pkg")
+            val dailyBlocked = dailyReached ?: (daily > 0 && pkg in previous &&
+                (quotaDay == null || (quotaDay == day && previousDailyLimit == daily)))
+            val blocked = child && policy.eligible(pkg) &&
+                LimitRules.restriction(prefs, pkg, appReached, dailyBlocked, consequence, now) != null
+            if (blocked && pkg !in previous && policy.apply(pkg, true)) next.add(pkg)
+            if (!blocked && pkg in previous && policy.apply(pkg, false)) next.remove(pkg)
         }
-        aiPrefs.edit().putStringSet("managed_suspended",next).apply()
+        val edit = prefs.edit().putStringSet("managed_suspended", next)
+        if (usage != null) {
+            edit.putString("managed_quota_day", day)
+                .putStringSet("managed_app_limits", reachedAppLimits)
+                .putInt("managed_daily_quota", if (dailyReached == true) daily else 0)
+        }
+        edit.apply()
         scheduleSchoolBoundary(context)
+    }
+
+    private fun updateDailyNotification(
+        context: android.content.Context, prefs: android.content.SharedPreferences, day: String, exhausted: Boolean?
+    ) {
+        val id = 4204
+        val manager = context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        val notifiedDay = prefs.getString("admin_lock_day", null)
+        if (exhausted == false || notifiedDay != day) {
+            manager.cancel(id)
+            if (notifiedDay != null) prefs.edit().remove("admin_lock_day").apply()
+        }
+        if (exhausted != true || notifiedDay == day) return
+        if (android.os.Build.VERSION.SDK_INT >= 24 && !manager.areNotificationsEnabled()) return
+        val channel = "family_limits"
+        val builder = if (android.os.Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(android.app.NotificationChannel(
+                channel, "Лимиты Family Control", android.app.NotificationManager.IMPORTANCE_DEFAULT
+            ))
+            if (manager.getNotificationChannel(channel)?.importance == android.app.NotificationManager.IMPORTANCE_NONE) return
+            android.app.Notification.Builder(context, channel)
+        } else android.app.Notification.Builder(context)
+        val intent = android.app.PendingIntent.getActivity(
+            context, id, Intent(context, MainActivity::class.java),
+            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val notification = builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Экранное время закончилось")
+            .setContentText("Откройте Family Control для запроса дополнительного времени")
+            .setContentIntent(intent).setAutoCancel(true).build()
+        runCatching { manager.notify(id, notification) }
+            .onSuccess { prefs.edit().putString("admin_lock_day", day).apply() }
     }
 
     private fun scheduleSchoolBoundary(context: android.content.Context) {
