@@ -49,12 +49,32 @@ object ManagedLimitRunner {
 
     @Synchronized fun reconcile(context: android.content.Context) {
         val policy = DevicePolicyBridge(context)
-        if (!policy.ready()) return
+        if (!policy.ready() && !policy.adminActive()) return
         val aiPrefs = context.getSharedPreferences("family_rules",0)
         val packageManager = context.packageManager
         val previous = aiPrefs.getStringSet("managed_suspended", emptySet()).orEmpty().toSet()
         val child = aiPrefs.getBoolean("child_mode",false)
         val usage = if (child && hasUsageAccess(context)) runCatching { getTodayUsage(context) }.getOrNull() else null
+        if (policy.adminActive() && !policy.ready()) {
+            val daily = LimitRules.dailyMinutes(aiPrefs)
+            val exhausted = child && usage != null && daily > 0 &&
+                usage.sumOf { it.totalTimeInForeground } >= daily * 60000L &&
+                System.currentTimeMillis() >= aiPrefs.getLong("extra_until", 0L)
+            val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date())
+            if (!exhausted) aiPrefs.edit().remove("admin_lock_day").apply()
+            // Notify rather than repeatedly locking a device that may be needed for calls.
+            if (exhausted && aiPrefs.getString("admin_lock_day", "") != day) {
+                val nm = context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+                if (android.os.Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(android.app.NotificationChannel("family_limits", "Лимиты Family Control", android.app.NotificationManager.IMPORTANCE_DEFAULT))
+                val intent = android.app.PendingIntent.getActivity(context, 4204, Intent(context, MainActivity::class.java), android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+                val builder = if (android.os.Build.VERSION.SDK_INT >= 26) android.app.Notification.Builder(context, "family_limits") else android.app.Notification.Builder(context)
+                val notification = builder.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Экранное время закончилось").setContentText("Откройте Family Control для запроса дополнительного времени").setContentIntent(intent).setAutoCancel(true).build()
+                if (android.os.Build.VERSION.SDK_INT < 24 || nm.areNotificationsEnabled()) {
+                    runCatching { nm.notify(4204, notification) }.onSuccess { aiPrefs.edit().putString("admin_lock_day", day).apply() }
+                }
+            }
+            return
+        }
         val next = previous.toMutableSet()
         val apps = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)
             .map { it.activityInfo.packageName }.toSet() + previous
