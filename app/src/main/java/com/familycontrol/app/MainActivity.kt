@@ -1122,6 +1122,21 @@ class MainActivity : Activity() {
                 periods.addView(option,LinearLayout.LayoutParams(0,-2,1f))
             }
             content.addView(periods)
+            if (!aiPrefs.getBoolean("child_mode",false)) {
+                addCard(content,"Локальный архив",if(UsageArchive.enabled(this)) "Включён · до 365 дней" else "Выключен · данные остаются на устройстве","◷") {
+                    android.app.AlertDialog.Builder(this)
+                        .setTitle("Локальный архив статистики")
+                        .setMessage("Сохраняет названия пакетов и длительность использования на этом устройстве до 365 дней. Архив пополняется при просмотре статистики. Не используется для блокировок.")
+                        .setPositiveButton(if(UsageArchive.enabled(this)) "Выключить и удалить" else "Включить") { _,_ ->
+                            val enable = !UsageArchive.enabled(this)
+                            aiPrefs.edit().putBoolean("usage_archive_enabled",enable).apply()
+                            if (!enable) UsageArchive.clear(this)
+                            clearStatisticsCache()
+                            showScreenTime()
+                        }
+                        .setNegativeButton("Отмена",null).show()
+                }
+            }
             val history = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             content.addView(history)
             loadUsageHistory(history, statisticsPeriod) { days -> renderUsageHistory(history, days) }
