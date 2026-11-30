@@ -1063,6 +1063,7 @@ class MainActivity : Activity() {
         }
     }
 
+    private var statisticsDay = 0
     private fun showScreenTime() {
         content.removeAllViews()
 
@@ -1091,23 +1092,47 @@ class MainActivity : Activity() {
                 13f, muted
             )
         } else {
-            val result = try { getTodayUsage() } catch (e: RuntimeException) { null }
+            val week = (6 downTo 0).associateWith { ManagedLimitRunner.dayUsage(this, it) }
+            val selectedDay = week[statisticsDay]
+            val result = selectedDay?.apps?.map { DailyUsage(it.key,it.value) }?.sortedByDescending { it.totalTimeInForeground }
+            addLabel(content, "Последние 7 дней", 20f, white, true)
+            val chart = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
+            val peak = week.values.mapNotNull { it?.elapsed }.maxOrNull()?.coerceAtLeast(1L) ?: 1L
+            for ((day, data) in week) {
+                val date = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR,-day) }
+                val column = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    setPadding(dp(2),dp(4),dp(2),dp(4))
+                    if (day == statisticsDay) background = shape(cardLight,12)
+                    setOnClickListener { statisticsDay = day; showScreenTime() }
+                }
+                val height = if (data == null) 0 else (data.elapsed * 88 / peak).toInt().coerceIn(2,88)
+                val track = android.widget.FrameLayout(this)
+                val fill = View(this).apply { background = shape(if(day == statisticsDay) blue else muted, 5) }
+                track.addView(fill, android.widget.FrameLayout.LayoutParams(dp(18),dp(height),Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+                column.addView(track,LinearLayout.LayoutParams(-1,dp(92)))
+                column.addView(text(java.text.SimpleDateFormat("EE",java.util.Locale("ru")).format(date.time),12f,white).apply { gravity = Gravity.CENTER })
+                column.contentDescription = java.text.SimpleDateFormat("d MMMM",java.util.Locale("ru")).format(date.time) + ": " + (data?.let { formatUsage(it.elapsed) } ?: "нет данных")
+                chart.addView(column,LinearLayout.LayoutParams(0,-2,1f))
+            }
+            content.addView(chart,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(12) })
             val usage = result.orEmpty()
             if (result == null) {
                 addLabel(content, "Android не вернул статистику. Проверь доступ и разблокировку устройства.", 13f, orange)
             }
             val total = usage.sumOf { it.totalTimeInForeground }
 
-            val elapsed = ManagedLimitRunner.elapsedToday(this)
+            val elapsed = selectedDay?.elapsed
             val limit = LimitRules.dailyMinutes(aiPrefs)
             val summary = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 background = shape(card, 24)
                 setPadding(dp(20), dp(18), dp(20), dp(18))
             }
-            addLabel(summary, "Сегодня · "+java.text.SimpleDateFormat("d MMMM", java.util.Locale("ru")).format(java.util.Date()), 14f, muted)
+            addLabel(summary, (if(statisticsDay == 0) "Сегодня · " else "")+java.text.SimpleDateFormat("d MMMM", java.util.Locale("ru")).format(Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR,-statisticsDay) }.time), 14f, muted)
             addLabel(summary, elapsed?.let { formatUsage(it) } ?: "Нет данных", 36f, white, true)
-            if (limit > 0 && elapsed != null) {
+            if (statisticsDay == 0 && limit > 0 && elapsed != null) {
                 val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
                 bar.max = limit
                 bar.progress = (elapsed / 60000L).toInt().coerceIn(0, limit)
@@ -1115,7 +1140,7 @@ class MainActivity : Activity() {
                 summary.addView(bar, LinearLayout.LayoutParams(-1, dp(12)))
                 addLabel(summary, "Дневной лимит: "+formatUsage(limit*60000L), 14f, muted)
                 addLabel(summary, if (elapsed >= limit*60000L) "Лимит исчерпан" else "Осталось "+formatUsage(limit*60000L-elapsed), 14f, if (elapsed >= limit*60000L) orange else blue, true)
-            } else addLabel(summary, "Дневной лимит не задан или нет данных", 14f, muted)
+            } else addLabel(summary, if(statisticsDay == 0) "Дневной лимит не задан или нет данных" else "История по данным Android", 14f, muted)
             content.addView(summary, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(16) })
 
             addLabel(
