@@ -132,12 +132,12 @@ object ManagedLimitRunner {
             val appReached = if (usage != null) {
                 appLimit > 0 && (totals[pkg] ?: 0L) >= appLimit * 60_000L
             } else {
-                appLimit > 0 && pkg in previous && (quotaDay == null ||
-                    (quotaDay == day && "$appLimit:$pkg" in previousAppLimits))
+                appLimit > 0 && pkg in previous &&
+                    quotaDay == day && "$appLimit:$pkg" in previousAppLimits
             }
             if (usage != null && appReached) reachedAppLimits.add("$appLimit:$pkg")
             val dailyBlocked = dailyReached ?: (daily > 0 && pkg in previous &&
-                (quotaDay == null || (quotaDay == day && previousDailyLimit == daily)))
+                quotaDay == day && previousDailyLimit == daily)
             val blocked = child && policy.eligible(pkg) &&
                 LimitRules.restriction(prefs, pkg, appReached, dailyBlocked, consequence, now) != null
             if (blocked && pkg !in previous && policy.apply(pkg, true)) next.add(pkg)
