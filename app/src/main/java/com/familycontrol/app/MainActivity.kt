@@ -1038,54 +1038,9 @@ class MainActivity : Activity() {
 
     private data class DailyUsage(val packageName: String, val totalTimeInForeground: Long)
 
-    private fun getTodayUsage(schoolOnly: Boolean = false): List<DailyUsage>? {
-        val manager = getSystemService(USAGE_STATS_SERVICE) as UsageStatsManager
-        val now = System.currentTimeMillis()
-        val midnight = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-        val lookback = Calendar.getInstance().apply {
-            timeInMillis = midnight
-            add(Calendar.DAY_OF_YEAR, -1)
-        }.timeInMillis
-        val events = manager.queryEvents(lookback, now) ?: return null
-        val active = mutableMapOf<String, Long>()
-        val totals = mutableMapOf<String, Long>()
-        fun close(pkg: String, end: Long) {
-            val start = active.remove(pkg) ?: return
-            val from = maxOf(start, midnight)
-            val until = minOf(end, now)
-            var duration = (until-from).coerceAtLeast(0L)
-            if(schoolOnly) {
-                duration=0L
-                var cursor=from
-                val cal=Calendar.getInstance()
-                while(cursor<until) {
-                    cal.timeInMillis=cursor
-                    val next=minOf(until,cursor+60000L-cursor%60000L)
-                    if(LimitRules.schoolActive(aiPrefs,cal)) duration+=next-cursor
-                    cursor=next
-                }
-            }
-            totals[pkg] = (totals[pkg] ?: 0L) + duration
-        }
-        val event = UsageEvents.Event()
-        while (events.hasNextEvent()) {
-            events.getNextEvent(event)
-            val pkg = event.packageName ?: continue
-            when (event.eventType) {
-                UsageEvents.Event.MOVE_TO_FOREGROUND -> active.putIfAbsent(pkg, event.timeStamp)
-                UsageEvents.Event.MOVE_TO_BACKGROUND -> close(pkg, event.timeStamp)
-                16, 26, 27 -> active.keys.toList().forEach { close(it, event.timeStamp) }
-            }
-        }
-        active.keys.toList().forEach { close(it, now) }
-        return totals.filterValues { it > 0L }.map { DailyUsage(it.key, it.value) }
-            .sortedByDescending { it.totalTimeInForeground }
-    }
+    private fun getTodayUsage(schoolOnly: Boolean = false): List<DailyUsage>? =
+        ManagedLimitRunner.usageSnapshot(this, schoolOnly)?.map { DailyUsage(it.key, it.value) }
+            ?.sortedByDescending { it.totalTimeInForeground }
 
     private fun getAppLabel(packageName: String): String {
         return try {
