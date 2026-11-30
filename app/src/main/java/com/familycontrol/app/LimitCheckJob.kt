@@ -95,6 +95,7 @@ object ManagedLimitRunner {
 
     internal fun needsBackgroundChecks(context: android.content.Context): Boolean {
         val prefs = context.getSharedPreferences("family_rules", 0)
+        if (UsageArchive.enabled(context) && hasUsageAccess(context)) return true
         if (!prefs.getBoolean("child_mode", false)) return false
         val policy = DevicePolicyBridge(context)
         return policy.ready() ||
@@ -112,6 +113,12 @@ object ManagedLimitRunner {
         val usage = if (child && (owner || notify) && hasUsageAccess(context)) {
             runCatching { getTodayUsage(context) }.getOrNull()
         } else null
+        if (UsageArchive.enabled(context) && hasUsageAccess(context)) {
+            if (usage != null) {
+                UsageArchive.save(context,0,DayUsage(usage.elapsed,usage.rows.associate { it.packageName to it.totalTimeInForeground }))
+            } else dayUsage(context,0)
+            dayUsage(context,1)
+        }
         updateDailyNotification(context, prefs, day, LimitRules.dailyNotificationState(prefs, usage?.elapsed, now))
         if (!owner) return
 
