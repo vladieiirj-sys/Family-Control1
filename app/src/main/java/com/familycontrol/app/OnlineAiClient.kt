@@ -10,12 +10,13 @@ import java.net.URL
  * Never embed a paid model provider key in the Android application.
  */
 internal object OnlineAiClient {
-    fun ask(endpoint: String, messages: List<Pair<String,String>>): String {
+    fun ask(endpoint: String, accessToken: String, messages: List<Pair<String,String>>): String {
         val url = URL(endpoint.trim())
         require(url.protocol == "https" && !url.host.isNullOrBlank() &&
             url.userInfo == null && url.query == null && url.ref == null) {
             "Укажите HTTPS-адрес вашего AI-сервера."
         }
+        require(accessToken.length >= 24) { "Не настроен токен доступа к AI-серверу." }
         val payload = JSONObject().put("messages",JSONArray().apply {
             messages.takeLast(12).forEach { (role,content) ->
                 put(JSONObject().put("role",if(role=="user") "user" else "assistant")
@@ -31,6 +32,7 @@ internal object OnlineAiClient {
             connection.doOutput = true
             connection.setRequestProperty("Content-Type","application/json; charset=utf-8")
             connection.setRequestProperty("Accept","application/json")
+            connection.setRequestProperty("Authorization","Bearer $accessToken")
             connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
             if (connection.responseCode !in 200..299) throw IllegalStateException(
                 "AI-сервер вернул HTTP ${connection.responseCode}"
