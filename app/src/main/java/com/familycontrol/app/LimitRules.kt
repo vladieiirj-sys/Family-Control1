@@ -4,22 +4,18 @@ import android.content.SharedPreferences
 import java.util.Calendar
 
 object LimitRules {
-    enum class Reason { APP_BLOCKED, APP_LIMIT, DAILY_LIMIT, REST, SCHOOL }
+    enum class Reason { APP_BLOCKED, APP_LIMIT, REST, SCHOOL }
 
-    internal enum class DailyConsequence(val label: String) {
-        AUTOMATIC("По возможностям устройства"),
-        NOTIFY_ONLY("Только уведомление"),
-        RESTRICT_AND_NOTIFY("Ограничить приложения и уведомить");
+    internal const val DAILY_NOTIFICATION_KEY = "daily_limit_notification"
 
-        fun sendsNotification(owner: Boolean, admin: Boolean): Boolean =
-            this != AUTOMATIC || (admin && !owner)
+    internal fun dailyNotificationEnabled(prefs: SharedPreferences): Boolean =
+        prefs.getBoolean(DAILY_NOTIFICATION_KEY, true)
 
-        companion object {
-            const val KEY = "daily_consequence"
-
-            fun read(prefs: SharedPreferences): DailyConsequence =
-                entries.firstOrNull { it.name == prefs.getString(KEY, null) } ?: AUTOMATIC
-        }
+    internal fun dailyNotificationState(prefs: SharedPreferences, elapsed: Long?, now: Calendar): Boolean? {
+        if (!prefs.getBoolean("child_mode", false) || !dailyNotificationEnabled(prefs)) return false
+        val limit = dailyMinutes(prefs, now)
+        if (limit == 0 || extraTimeActive(prefs, now)) return false
+        return elapsed?.let { it >= limit * 60_000L }
     }
 
     internal fun dailyEnabled(prefs: SharedPreferences): Boolean =
@@ -76,29 +72,14 @@ object LimitRules {
     internal fun extraTimeActive(prefs: SharedPreferences, now: Calendar): Boolean =
         now.timeInMillis < prefs.getLong("extra_until", 0L)
 
-    fun evaluate(prefs: SharedPreferences, pkg: String, appMillis: Long, totalMillis: Long, exempt: Boolean, now: Calendar = Calendar.getInstance()): Reason? {
-        if (exempt || !prefs.getBoolean("child_mode", false)) return null
-        val appLimit = individualLimitMinutes(prefs, pkg)
-        val dailyLimit = dailyMinutes(prefs, now)
-        return restriction(
-            prefs, pkg,
-            appLimit > 0 && appMillis >= appLimit * 60_000L,
-            dailyLimit > 0 && totalMillis >= dailyLimit * 60_000L,
-            DailyConsequence.read(prefs), now
-        )
-    }
-
     internal fun restriction(
-        prefs: SharedPreferences, pkg: String, appLimitReached: Boolean, dailyLimitReached: Boolean,
-        consequence: DailyConsequence, now: Calendar
+        prefs: SharedPreferences, pkg: String, appLimitReached: Boolean, exempt: Boolean,
+        now: Calendar = Calendar.getInstance()
     ): Reason? {
-        val mode = prefs.getString("app_mode_$pkg", "unlimited")
-        if(mode == "blocked") return Reason.APP_BLOCKED
-        if(resting(prefs,now)) return Reason.REST
-        if(schoolActive(prefs,now) && !prefs.getBoolean("school_allow_"+pkg,false)) return Reason.SCHOOL
-        if (extraTimeActive(prefs, now)) return null
-        if (appLimitReached) return Reason.APP_LIMIT
-        if (dailyLimitReached && consequence != DailyConsequence.NOTIFY_ONLY) return Reason.DAILY_LIMIT
-        return null
+        if (exempt || !prefs.getBoolean("child_mode", false)) return null
+        if (prefs.getString("app_mode_$pkg", "unlimited") == "blocked") return Reason.APP_BLOCKED
+        if (resting(prefs, now)) return Reason.REST
+        if (schoolActive(prefs, now) && !prefs.getBoolean("school_allow_$pkg", false)) return Reason.SCHOOL
+        return Reason.APP_LIMIT.takeIf { appLimitReached && !extraTimeActive(prefs, now) }
     }
 }

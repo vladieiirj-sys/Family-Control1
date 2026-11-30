@@ -21,43 +21,32 @@ class LimitRulesTest {
     private fun time(day: Int, hour: Int, minute: Int = 0): Calendar =
         Calendar.getInstance().apply { clear(); set(2026, Calendar.NOVEMBER, day, hour, minute) }
 
-    @Test fun dailyLimitBoundary() {
-        val p = prefs("child_mode" to true, "daily_enabled" to true, "day_0" to 60)
-        val now = time(30, 12)
-        assertNull(LimitRules.evaluate(p,"app",0,3599999,false,now))
-        assertEquals(LimitRules.Reason.DAILY_LIMIT, LimitRules.evaluate(p,"app",0,3600000,false,now))
-    }
-
-    @Test fun notifyOnlyStillEnforcesIndividualLimitsAndExplicitBlocks() {
+    @Test fun dailyLimitNotifiesAtBoundaryWithoutDevicePolicy() {
         val p = prefs(
             "child_mode" to true, "daily_enabled" to true, "day_0" to 60,
-            "daily_consequence" to "NOTIFY_ONLY", "app_mode_limited" to "limited",
-            "app_minutes_limited" to 15, "app_mode_blocked" to "blocked"
+            "daily_consequence" to "RESTRICT_AND_NOTIFY"
         )
         val now = time(30, 12)
-        assertNull(LimitRules.evaluate(p, "unlimited", 0, 3_600_000L, false, now))
-        assertEquals(LimitRules.Reason.APP_LIMIT, LimitRules.evaluate(p, "limited", 900_000L, 3_600_000L, false, now))
-        assertEquals(LimitRules.Reason.APP_BLOCKED, LimitRules.evaluate(p, "blocked", 0, 3_600_000L, false, now))
+        assertEquals(false, LimitRules.dailyNotificationState(p, 3_599_999L, now))
+        assertEquals(true, LimitRules.dailyNotificationState(p, 3_600_000L, now))
+        assertNull(LimitRules.restriction(p, "app", false, false, now))
     }
 
-    @Test fun notifyOnlyStillEnforcesRestAndSchoolSchedules() {
-        val p = prefs(
+    @Test fun dailyNotificationDistinguishesUnavailableUsageFromDisabledReminder() {
+        val now = time(30, 12)
+        val enabled = prefs("child_mode" to true, "daily_enabled" to true, "day_0" to 60)
+        val disabled = prefs(
             "child_mode" to true, "daily_enabled" to true, "day_0" to 60,
-            "daily_consequence" to "NOTIFY_ONLY", "rest_enabled" to true,
-            "school_enabled" to true
+            "daily_limit_notification" to false
         )
-        assertEquals(LimitRules.Reason.REST, LimitRules.evaluate(p, "app", 0, 3_600_000L, false, time(30, 22)))
-        assertEquals(LimitRules.Reason.SCHOOL, LimitRules.evaluate(p, "app", 0, 3_600_000L, false, time(30, 10)))
+        assertNull(LimitRules.dailyNotificationState(enabled, null, now))
+        assertEquals(false, LimitRules.dailyNotificationState(disabled, 3_600_000L, now))
+        assertEquals(false, LimitRules.dailyNotificationState(prefs("daily_enabled" to true), 9_000_000L, now))
     }
 
-    @Test fun notificationModesSupportExistingAndUnmanagedDevices() {
-        val automatic = LimitRules.DailyConsequence.read(prefs("daily_consequence" to "unknown"))
-        assertEquals(LimitRules.DailyConsequence.AUTOMATIC, automatic)
-        assertTrue(automatic.sendsNotification(owner = false, admin = true))
-        assertFalse(automatic.sendsNotification(owner = true, admin = true))
-        assertFalse(automatic.sendsNotification(owner = false, admin = false))
-        assertTrue(LimitRules.DailyConsequence.NOTIFY_ONLY.sendsNotification(owner = false, admin = false))
-        assertTrue(LimitRules.DailyConsequence.RESTRICT_AND_NOTIFY.sendsNotification(owner = true, admin = true))
+    @Test fun dailyNotificationSkipsDaysWithoutALimit() {
+        val p = prefs("child_mode" to true, "daily_enabled" to true, "day_0" to 0)
+        assertEquals(false, LimitRules.dailyNotificationState(p, 3_600_000L, time(30, 12)))
     }
 
     @Test fun legacyLimitRemainsDefaultOnDaysWithoutOverrides() {
@@ -68,8 +57,8 @@ class LimitRulesTest {
     }
     @Test fun parentAndExemptAppsAreNotBlocked() {
         val p = prefs("app_mode_app" to "blocked")
-        assertNull(LimitRules.evaluate(p,"app",0,0,false))
-        assertNull(LimitRules.evaluate(prefs("child_mode" to true,"app_mode_app" to "blocked"),"app",0,0,true))
+        assertNull(LimitRules.restriction(p, "app", false, false))
+        assertNull(LimitRules.restriction(prefs("child_mode" to true, "app_mode_app" to "blocked"), "app", false, true))
     }
     @Test fun overnightRestUsesPreviousDay() {
         val p = prefs("rest_enabled" to true,"rest_day_0" to true,"rest_day_1" to false)
@@ -87,20 +76,21 @@ class LimitRulesTest {
     @Test fun extraTimeDoesNotOverrideExplicitBlock() {
         val now = time(30,12)
         val p = prefs("child_mode" to true,"app_mode_app" to "blocked","extra_until" to (now.timeInMillis+60000))
-        assertEquals(LimitRules.Reason.APP_BLOCKED,LimitRules.evaluate(p,"app",0,0,false,now))
+        assertEquals(LimitRules.Reason.APP_BLOCKED,LimitRules.restriction(p, "app", false, false, now))
     }
 
-    @Test fun individualAppLimitBoundary() {
+    @Test fun individualAppLimitStillAppliesWhenReached() {
         val p = prefs("child_mode" to true, "app_mode_app" to "limited", "app_minutes_app" to 15)
-        assertNull(LimitRules.evaluate(p,"app",899999,900000,false,time(30,12)))
-        assertEquals(LimitRules.Reason.APP_LIMIT,LimitRules.evaluate(p,"app",900000,900000,false,time(30,12)))
+        assertEquals(15, LimitRules.individualLimitMinutes(p, "app"))
+        assertNull(LimitRules.restriction(p, "app", false, false, time(30, 12)))
+        assertEquals(LimitRules.Reason.APP_LIMIT, LimitRules.restriction(p, "app", true, false, time(30, 12)))
     }
-    @Test fun temporaryExtraTimeExpires() {
-        val now = time(30,12)
+    @Test fun temporaryExtraTimeDefersDailyNotification() {
+        val now = time(30, 12)
         val p = prefs("child_mode" to true,"daily_enabled" to true,"day_0" to 60,"extra_until" to (now.timeInMillis+60000))
-        assertNull(LimitRules.evaluate(p,"app",0,3600000,false,now))
-        now.add(Calendar.MINUTE,1)
-        assertEquals(LimitRules.Reason.DAILY_LIMIT,LimitRules.evaluate(p,"app",0,3600000,false,now))
+        assertEquals(false, LimitRules.dailyNotificationState(p, 3_600_000L, now))
+        now.add(Calendar.MINUTE, 1)
+        assertEquals(true, LimitRules.dailyNotificationState(p, 3_600_000L, now))
     }
     @Test fun extraMinutesAreDateScoped() {
         val p = prefs("daily_enabled" to true,"day_0" to 60,"day_1" to 60,"extra_day" to "2026-11-30","extra_minutes" to 15)
@@ -116,7 +106,7 @@ class LimitRulesTest {
     }
     @Test fun schoolAllowedAppAndManualMode() {
         val p = prefs("child_mode" to true,"school_manual" to true,"school_allow_study" to true)
-        assertNull(LimitRules.evaluate(p,"study",0,0,false,time(30,20)))
-        assertEquals(LimitRules.Reason.SCHOOL,LimitRules.evaluate(p,"game",0,0,false,time(30,20)))
+        assertNull(LimitRules.restriction(p, "study", false, false, time(30, 20)))
+        assertEquals(LimitRules.Reason.SCHOOL,LimitRules.restriction(p, "game", false, false, time(30, 20)))
     }
 }

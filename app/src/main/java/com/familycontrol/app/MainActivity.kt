@@ -823,7 +823,7 @@ class MainActivity : Activity() {
         addCard(content,"Назад","Экранное время","‹") { renderTab() }
         addLabel(content,"Время отдыха",28f,white,true)
         addCard(content,"Школьный режим","Расписание и учебные приложения","▤") { showSchoolMode() }
-        addLabel(content, "Ограничение приложений во время отдыха доступно в режиме Device Owner.", 14f, muted)
+        addLabel(content, "В детском режиме отображается статус времени отдыха.", 14f, muted)
         val enabled = Switch(this).apply {
             text = "Расписание отдыха"
             setTextColor(white)
@@ -1146,7 +1146,7 @@ class MainActivity : Activity() {
         addCard(content, "Режимы контроля", "Готовые настройки лимита и отдыха", "🛡") { showControlPresets() }
         addCard(
             content, "Наказания и последствия",
-            LimitRules.DailyConsequence.read(aiPrefs).label, "⚖"
+            "Уведомление об окончании экранного времени", "⚖"
         ) { showDailyConsequences() }
     }
 
@@ -1194,36 +1194,28 @@ class MainActivity : Activity() {
         content.removeAllViews()
         addCard(content, "Назад", "Экранное время", "‹") { showScreenTime() }
         addLabel(content, "Наказания и последствия", 26f, white, true)
-        addLabel(content, "Действие после исчерпания общего дневного лимита", 14f, muted)
-        val selected = LimitRules.DailyConsequence.read(aiPrefs)
-        val options = LimitRules.DailyConsequence.entries
-        addCard(content, "Действие", selected.label, "◷") {
-            android.app.AlertDialog.Builder(this).setTitle("Выберите действие")
-                .setSingleChoiceItems(options.map { it.label }.toTypedArray(), options.indexOf(selected)) { dialog, index ->
-                    aiPrefs.edit().putString(LimitRules.DailyConsequence.KEY, options[index].name).apply()
-                    dialog.dismiss()
-                    reconcileManagedLimits()
-                    showDailyConsequences()
-                }.setNegativeButton("Отмена", null).show()
+        addLabel(content, "При исчерпании дневного лимита ребёнок увидит статус в приложении.", 14f, muted)
+        val reminder = Switch(this).apply {
+            text = "Уведомлять при исчерпании лимита"
+            setTextColor(white)
+            isChecked = LimitRules.dailyNotificationEnabled(aiPrefs)
         }
-        val policy = DevicePolicyBridge(this)
-        val status = when {
-            selected == LimitRules.DailyConsequence.NOTIFY_ONLY -> "После исчерпания дневного лимита приложение отправит уведомление."
-            policy.ready() -> "После исчерпания дневного лимита Android ограничит поддерживаемые приложения."
-            selected == LimitRules.DailyConsequence.RESTRICT_AND_NOTIFY -> "Уведомления доступны. Для ограничения приложений нужен режим Device Owner."
-            policy.adminActive() -> "В режиме администратора устройства отправляется уведомление."
-            else -> "Автоматическое действие требует настройки управления устройством."
+        content.addView(reminder)
+        reminder.setOnCheckedChangeListener { _, checked ->
+            aiPrefs.edit().putBoolean(LimitRules.DAILY_NOTIFICATION_KEY, checked).apply()
+            reconcileManagedLimits()
         }
-        addLabel(content, status, 14f, muted)
-        addCard(content, "Разрешения контроля", "Проверить управление устройством и доступ к статистике", "◇") {
-            showControlPermissions()
+        if (!hasUsageAccess()) {
+            addCard(content, "Разрешить доступ к статистике", "Настройки Android", "◇") { openUsageAccessSettings() }
         }
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
-            addCard(content, "Разрешить уведомления", "Окончание экранного времени", "◇") {
+            addCard(content, "Разрешить уведомления", "Настройки Android", "◇") {
                 requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4205)
             }
+        } else {
+            addCard(content, "Настройки уведомлений", "Разрешения и каналы Android", "◇") { openNotificationSettings() }
         }
     }
 
@@ -1486,15 +1478,18 @@ class MainActivity : Activity() {
         val notifications = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
         val enabled = android.os.Build.VERSION.SDK_INT < 24 || notifications.areNotificationsEnabled()
         addCard(content, "Уведомления", if (enabled) "Разрешены" else "Отключены", "◇") {
-            try {
-                val intent = if (android.os.Build.VERSION.SDK_INT >= 26)
-                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-                else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + packageName))
-                startActivityForResult(intent, 4206)
-            } catch (e: Exception) { Toast.makeText(this, "Откройте настройки уведомлений Android", Toast.LENGTH_LONG).show() }
+            openNotificationSettings()
         }
         addLabel(content, if (policy.ready()) "Системное ограничение поддерживаемых приложений доступно." else "Без Device Owner доступны статистика и уведомления. Блокировка отдельных приложений пока недоступна.", 14f, muted)
         addCard(content, "Обновить статус", "Повторная проверка разрешений", "◇") { showControlPermissions() }
+    }
+
+    private fun openNotificationSettings() {
+        val intent = if (android.os.Build.VERSION.SDK_INT >= 26) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        } else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName"))
+        try { startActivity(intent) }
+        catch (e: Exception) { Toast.makeText(this, "Откройте настройки уведомлений Android", Toast.LENGTH_LONG).show() }
     }
 
     private fun showDeviceAdmin() {

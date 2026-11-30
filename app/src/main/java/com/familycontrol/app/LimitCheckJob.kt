@@ -94,28 +94,22 @@ object ManagedLimitRunner {
         val prefs = context.getSharedPreferences("family_rules", 0)
         if (!prefs.getBoolean("child_mode", false)) return false
         val policy = DevicePolicyBridge(context)
-        return policy.ready() || LimitRules.DailyConsequence.read(prefs)
-            .sendsNotification(owner = false, admin = policy.adminActive())
+        return policy.ready() ||
+            (LimitRules.dailyEnabled(prefs) && LimitRules.dailyNotificationEnabled(prefs))
     }
 
     @Synchronized fun reconcile(context: android.content.Context) {
         val policy = DevicePolicyBridge(context)
         val prefs = context.getSharedPreferences("family_rules", 0)
         val owner = policy.ready()
-        val consequence = LimitRules.DailyConsequence.read(prefs)
-        val notify = consequence.sendsNotification(owner, policy.adminActive())
+        val notify = LimitRules.dailyEnabled(prefs) && LimitRules.dailyNotificationEnabled(prefs)
         val child = prefs.getBoolean("child_mode", false)
         val now = Calendar.getInstance()
         val day = LimitRules.dateKey(now)
         val usage = if (child && (owner || notify) && hasUsageAccess(context)) {
             runCatching { getTodayUsage(context) }.getOrNull()
         } else null
-        val daily = LimitRules.dailyMinutes(prefs, now)
-        val dailyReached = usage?.let { daily > 0 && it.elapsed >= daily * 60_000L }
-        updateDailyNotification(
-            context, prefs, day,
-            if (notify && child && daily > 0 && !LimitRules.extraTimeActive(prefs, now)) dailyReached else false
-        )
+        updateDailyNotification(context, prefs, day, LimitRules.dailyNotificationState(prefs, usage?.elapsed, now))
         if (!owner) return
 
         val previous = prefs.getStringSet("managed_suspended", emptySet()).orEmpty().toSet()
@@ -125,7 +119,6 @@ object ManagedLimitRunner {
         val totals = usage?.rows.orEmpty().associate { it.packageName to it.totalTimeInForeground }
         val quotaDay = prefs.getString("managed_quota_day", null)
         val previousAppLimits = prefs.getStringSet("managed_app_limits", emptySet()).orEmpty()
-        val previousDailyLimit = prefs.getInt("managed_daily_quota", 0)
         val reachedAppLimits = mutableSetOf<String>()
         for (pkg in apps) {
             val appLimit = LimitRules.individualLimitMinutes(prefs, pkg)
@@ -136,10 +129,8 @@ object ManagedLimitRunner {
                     quotaDay == day && "$appLimit:$pkg" in previousAppLimits
             }
             if (usage != null && appReached) reachedAppLimits.add("$appLimit:$pkg")
-            val dailyBlocked = dailyReached ?: (daily > 0 && pkg in previous &&
-                quotaDay == day && previousDailyLimit == daily)
-            val blocked = child && policy.eligible(pkg) &&
-                LimitRules.restriction(prefs, pkg, appReached, dailyBlocked, consequence, now) != null
+            val blocked = LimitRules.restriction(prefs, pkg, appReached, exempt = false, now = now) != null &&
+                policy.eligible(pkg)
             if (blocked && pkg !in previous && policy.apply(pkg, true)) next.add(pkg)
             if (!blocked && pkg in previous && policy.apply(pkg, false)) next.remove(pkg)
         }
@@ -147,7 +138,6 @@ object ManagedLimitRunner {
         if (usage != null) {
             edit.putString("managed_quota_day", day)
                 .putStringSet("managed_app_limits", reachedAppLimits)
-                .putInt("managed_daily_quota", if (dailyReached == true) daily else 0)
         }
         edit.apply()
         scheduleSchoolBoundary(context)
