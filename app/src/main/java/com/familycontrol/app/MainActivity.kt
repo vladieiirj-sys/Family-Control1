@@ -996,7 +996,11 @@ class MainActivity : Activity() {
                 if (usage.isNullOrEmpty()) {
                     Toast.makeText(this, "Недостаточно данных для анализа", Toast.LENGTH_LONG).show()
                 } else {
-                    val total = usage.sumOf { it.totalTimeInForeground }
+                    val total = ManagedLimitRunner.elapsedToday(this)
+                    if (total == null) {
+                        Toast.makeText(this,"Нет достоверной оценки экранного времени",Toast.LENGTH_LONG).show()
+                        return@addCard
+                    }
                     val limit = LimitRules.dailyMinutes(aiPrefs)
                     val recommendation = when {
                         limit == 0 -> "Обсудите семейный распорядок и при необходимости задайте дневной лимит."
@@ -1007,7 +1011,22 @@ class MainActivity : Activity() {
                     val details = when(name) {
                         "Family AI Reasoning" -> "Основание: суммарная оценка Android сопоставляется с дневным лимитом. Остаток: "+(remaining?.let { formatUsage(it) } ?: "лимит не задан")
                         "Family AI Coach" -> "План: согласовать учебные задачи, время отдыха и регулярные перерывы. Изменения правил только по решению родителя."
-                        "Family AI Recommendations" -> "Предложения: проверить расписание и разрешённые учебные приложения. Не делать выводы о содержании занятий по одному времени использования."
+                        "Family AI Recommendations" -> buildString {
+                            append("Наблюдения за сегодня:\n")
+                            if (limit > 0) {
+                                val percent = (total * 100L / (limit * 60000L))
+                                append("Использовано $percent% дневного лимита.\n")
+                                if (percent >= 80) append("Предложение: согласовать оставшиеся задачи и время отдыха.\n")
+                            } else append("Дневной лимит не задан; обсудите необходимость расписания.\n")
+                            val top = usage.first()
+                            append("Больше всего времени зафиксировано в "+getAppLabel(top.packageName)+": "+formatUsage(top.totalTimeInForeground)+".\n")
+                            val appLimit = LimitRules.individualLimitMinutes(aiPrefs,top.packageName)
+                            if (appLimit > 0 && top.totalTimeInForeground >= appLimit * 60000L) {
+                                append("Индивидуальный лимит этого приложения достигнут. Проверьте, подходит ли он для учебных и бытовых задач.\n")
+                            }
+                            if (aiPrefs.getBoolean("school_enabled",false)) append("Школьное расписание включено; проверьте доступность учебных приложений.\n")
+                            append("Не делайте выводов о поведении по длительности использования. Все изменения правил — только по решению родителя.")
+                        }
                         else -> "Приложения:\n"+usage.take(5).joinToString("\n") { getAppLabel(it.packageName)+": "+formatUsage(it.totalTimeInForeground) }
                     }
                     val report = details+"\n\nОценка суммарного времени: " + formatUsage(total) +
