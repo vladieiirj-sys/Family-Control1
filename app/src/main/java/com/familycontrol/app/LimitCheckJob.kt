@@ -15,7 +15,7 @@ object ManagedLimitRunner {
         val manager = context.getSystemService(android.content.Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val current = System.currentTimeMillis()
         val day = Calendar.getInstance().apply {
-            add(Calendar.DAY_OF_YEAR, -daysAgo.coerceIn(0, 6))
+            add(Calendar.DAY_OF_YEAR, -daysAgo.coerceIn(0, 29))
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
@@ -88,12 +88,6 @@ object ManagedLimitRunner {
             getTodayUsage(context, daysAgo = daysAgo)?.let { result ->
                 DayUsage(result.elapsed, result.rows.associate { it.packageName to it.totalTimeInForeground })
             }
-        }.getOrNull() else null
-
-    internal data class DayUsage(val elapsed: Long, val apps: Map<String, Long>)
-    internal fun dayUsage(context: android.content.Context, daysAgo: Int): DayUsage? =
-        if (hasUsageAccess(context)) runCatching {
-            getTodayUsage(context, daysAgo = daysAgo)?.let { DayUsage(it.elapsed, it.rows.associate { row -> row.packageName to row.totalTimeInForeground }) }
         }.getOrNull() else null
 
     @Synchronized fun reconcile(context: android.content.Context) {
