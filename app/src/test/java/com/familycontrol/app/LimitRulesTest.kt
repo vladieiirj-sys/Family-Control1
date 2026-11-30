@@ -126,4 +126,20 @@ class LimitRulesTest {
         assertNull(LimitRules.restriction(p,"study",false,false,time(30,10)))
     }
 
+    @Test fun restOverridesTemporaryExtraTime() {
+        val now = time(30,22)
+        val p = prefs("child_mode" to true,"rest_enabled" to true,
+            "rest_day_0" to true,"extra_until" to (now.timeInMillis+600000))
+        assertEquals(LimitRules.Reason.REST,LimitRules.restriction(p,"game",false,false,now))
+    }
+
+    @Test fun schoolPauseRestoresRestrictionAfterExpiry() {
+        val now = time(30,9)
+        val p = prefs("child_mode" to true,"school_enabled" to true,
+            "school_pause_until" to (now.timeInMillis+60000))
+        assertNull(LimitRules.restriction(p,"game",false,false,now))
+        now.add(Calendar.MINUTE,1)
+        assertEquals(LimitRules.Reason.SCHOOL,LimitRules.restriction(p,"game",false,false,now))
+    }
+
 }
