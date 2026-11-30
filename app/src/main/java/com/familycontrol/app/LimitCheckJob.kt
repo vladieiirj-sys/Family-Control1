@@ -76,6 +76,9 @@ object ManagedLimitRunner {
     internal fun usageSnapshot(context: android.content.Context, schoolOnly: Boolean = false): Map<String, Long>? =
         if (hasUsageAccess(context)) runCatching { getTodayUsage(context, schoolOnly)?.rows?.associate { it.packageName to it.totalTimeInForeground } }.getOrNull() else null
 
+    internal fun elapsedToday(context: android.content.Context): Long? =
+        if (hasUsageAccess(context)) runCatching { getTodayUsage(context)?.elapsed }.getOrNull() else null
+
     @Synchronized fun reconcile(context: android.content.Context) {
         val policy = DevicePolicyBridge(context)
         val aiPrefs = context.getSharedPreferences("family_rules",0)
