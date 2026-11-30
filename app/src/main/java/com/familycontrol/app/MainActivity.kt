@@ -863,19 +863,67 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showOnlineAiSettings() {
+        if (aiPrefs.getBoolean("child_mode",false)) { showChildMode(); return }
+        content.removeAllViews()
+        addCard(content,"Назад","Family AI Chat","‹") { showAiChat() }
+        addLabel(content,"Онлайн-ИИ",27f,white,true)
+        addLabel(content,"Укажите HTTPS-адрес собственного AI-шлюза. Платный ключ OpenAI или другого провайдера хранится только на сервере, не в приложении.",14f,muted)
+        val address = EditText(this).apply {
+            hint="https://your-domain.example/api/chat"
+            setSingleLine(true)
+            setTextColor(white)
+            setHintTextColor(muted)
+            setText(aiPrefs.getString("ai_gateway_url","").orEmpty())
+        }
+        content.addView(address)
+        val toggle = Switch(this).apply {
+            text="Использовать онлайн-ИИ"
+            setTextColor(white)
+            isChecked=aiPrefs.getBoolean("ai_online_enabled",false)
+        }
+        content.addView(toggle)
+        addLabel(content,"При включении текст вопросов и часть истории отправляются на указанный сервер. Не отправляйте сюда пароли и конфиденциальные данные. Для семейного использования сервер должен проверять авторизацию, ограничивать запросы и соблюдать требования к детским данным.",13f,muted)
+        addCard(content,"Сохранить настройки","Без хранения API-ключа на телефоне","✓") {
+            val url=address.text.toString().trim()
+            if(toggle.isChecked && (!url.startsWith("https://") || runCatching { java.net.URL(url).host.isNullOrBlank() }.getOrDefault(true))) {
+                Toast.makeText(this,"Нужен корректный HTTPS-адрес",Toast.LENGTH_LONG).show()
+            } else {
+                aiPrefs.edit().putString("ai_gateway_url",url)
+                    .putBoolean("ai_online_enabled",toggle.isChecked).apply()
+                showAiChat()
+            }
+        }
+    }
+
     private fun showAiChat() {
         content.removeAllViews()
-        addCard(content, "← Назад", "Family AI", "↩") { showFamilyAi("Family AI Guardian") }
-        addLabel(content, "Чат Family AI", 25f, white, true)
-        addLabel(content, "Нейросетевой классификатор запросов. Ответы формируются из локальных данных; экспериментальная генерация доступна отдельно.", 13f, muted)
-        val history = aiPrefs.getString("chat_history", "") ?: ""
-        if (history.isNotBlank()) {
-            history.split("\n\n").filter { it.isNotBlank() }.forEach { message ->
-                val bubble = text(message, 15f).apply {
-                    background = shape(card, 18)
-                    setPadding(dp(16), dp(12), dp(16), dp(12))
+        addCard(content,"← Назад","Family AI","‹") { showFamilyAi("Family AI Guardian") }
+        addLabel(content,"Family AI",29f,white,true)
+        val endpoint = aiPrefs.getString("ai_gateway_url","").orEmpty().trim()
+        val online = endpoint.isNotBlank() && aiPrefs.getBoolean("ai_online_enabled",false)
+        addLabel(content,if(online) "● Онлайн • защищённое HTTPS-соединение" else "○ Локальный режим • без отправки данных",13f,if(online) green else muted)
+        addCard(content,"Настройки AI","Онлайн-сервер и приватность","⚙") { showOnlineAiSettings() }
+        val history = aiPrefs.getString("chat_history","").orEmpty()
+        if(history.isBlank()) {
+            addLabel(content,"Привет! Спросите меня об экранном времени, расписании или семейных правилах.",16f,muted)
+        } else {
+            history.split("\n\n").filter { it.isNotBlank() }.takeLast(40).forEach { entry ->
+                val yours = entry.startsWith("Вы: ")
+                val label = text(if(yours) "ВЫ" else "FAMILY AI",11f,if(yours) blue else purple,true)
+                val message = text(entry.removePrefix("Вы: ").removePrefix("Family AI: "),15f,white)
+                val bubble = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(15),dp(11),dp(15),dp(11))
+                    background = shape(if(yours) cardLight else card,18)
+                    addView(label)
+                    addView(message)
                 }
-                content.addView(bubble, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+                val row = LinearLayout(this).apply {
+                    gravity = if(yours) Gravity.END else Gravity.START
+                    addView(bubble,LinearLayout.LayoutParams(-2,-2).apply { width = (resources.displayMetrics.widthPixels*0.78f).toInt() })
+                }
+                content.addView(row,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(9) })
             }
         }
         val field = EditText(this).apply {
@@ -888,6 +936,37 @@ class MainActivity : Activity() {
         addCard(content, "Отправить", "Получить локальный ответ", "💬") {
             val question = field.text.toString().trim()
             if (question.isNotEmpty()) {
+                if (online) {
+                    val pairs = history.split("\n\n").filter { it.isNotBlank() }.takeLast(20)
+                        .mapNotNull { item ->
+                            when {
+                                item.startsWith("Вы: ") -> "user" to item.removePrefix("Вы: ")
+                                item.startsWith("Family AI: ") -> "assistant" to item.removePrefix("Family AI: ")
+                                else -> null
+                            }
+                        } + ("user" to question)
+                    val progress = android.app.ProgressDialog.show(this,"Family AI","Ожидаем ответ сервера…",true,false)
+                    Thread {
+                        val response = runCatching { OnlineAiClient.ask(endpoint,pairs) }
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) {
+                                progress.dismiss()
+                                response.onSuccess { answer ->
+                                    val entry = "Вы: " + question.replace("\n"," ") + "\n\nFamily AI: " + answer
+                                    val updated = ((if(history.isBlank()) "" else history+"\n\n")+entry)
+                                        .split("\n\n").takeLast(40).joinToString("\n\n").takeLast(12000)
+                                    aiPrefs.edit().putString("chat_history",updated).apply()
+                                    showAiChat()
+                                }.onFailure { error ->
+                                    android.app.AlertDialog.Builder(this).setTitle("Не удалось получить ответ")
+                                        .setMessage(error.message ?: "Проверьте адрес сервера и интернет.")
+                                        .setPositiveButton("Закрыть",null).show()
+                                }
+                            }
+                        }
+                    }.start()
+                    return@addCard
+                }
                 val normalized = question.lowercase(java.util.Locale.ROOT).trim().trimEnd('?', '.', '!')
                 val previous = aiPrefs.getString("ai_last_topic","").orEmpty()
                 val fresh = System.currentTimeMillis()-aiPrefs.getLong("ai_topic_at",0L) in 0L..1800000L
