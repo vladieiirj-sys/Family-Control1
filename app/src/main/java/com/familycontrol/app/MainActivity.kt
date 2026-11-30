@@ -1064,6 +1064,7 @@ class MainActivity : Activity() {
     }
 
     private var statisticsDay = 0
+    private var statisticsPeriod = 7
     private fun showScreenTime() {
         content.removeAllViews()
 
@@ -1092,10 +1093,21 @@ class MainActivity : Activity() {
                 13f, muted
             )
         } else {
-            val week = (6 downTo 0).associateWith { ManagedLimitRunner.dayUsage(this, it) }
+            val periods = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (period in listOf(7,30)) {
+                val option = text("$period дней",14f,if(period == statisticsPeriod) blue else muted,true).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(dp(8),dp(12),dp(8),dp(12))
+                    background = shape(if(period == statisticsPeriod) cardLight else card,16)
+                    setOnClickListener { statisticsPeriod = period; statisticsDay = 0; showScreenTime() }
+                }
+                periods.addView(option,LinearLayout.LayoutParams(0,-2,1f))
+            }
+            content.addView(periods)
+            val week = (statisticsPeriod-1 downTo 0).associateWith { ManagedLimitRunner.dayUsage(this, it) }
             val selectedDay = week[statisticsDay]
             val result = selectedDay?.apps?.map { DailyUsage(it.key,it.value) }?.sortedByDescending { it.totalTimeInForeground }
-            addLabel(content, "Последние 7 дней", 20f, white, true)
+            addLabel(content, "Последние $statisticsPeriod дней", 20f, white, true)
             val chart = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
             val peak = week.values.mapNotNull { it?.elapsed }.maxOrNull()?.coerceAtLeast(1L) ?: 1L
             for ((day, data) in week) {
@@ -1107,16 +1119,21 @@ class MainActivity : Activity() {
                     if (day == statisticsDay) background = shape(cardLight,12)
                     setOnClickListener { statisticsDay = day; showScreenTime() }
                 }
-                val height = if (data == null) 0 else (data.elapsed * 88 / peak).toInt().coerceIn(2,88)
+                val height = if (data == null || data.elapsed == 0L) 0 else (data.elapsed * 88 / peak).toInt().coerceIn(2,88)
                 val track = android.widget.FrameLayout(this)
                 val fill = View(this).apply { background = shape(if(day == statisticsDay) blue else muted, 5) }
                 track.addView(fill, android.widget.FrameLayout.LayoutParams(dp(18),dp(height),Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
                 column.addView(track,LinearLayout.LayoutParams(-1,dp(92)))
-                column.addView(text(java.text.SimpleDateFormat("EE",java.util.Locale("ru")).format(date.time),12f,white).apply { gravity = Gravity.CENTER })
+                column.addView(text(java.text.SimpleDateFormat(if(statisticsPeriod > 7) "d" else "EE",java.util.Locale("ru")).format(date.time),12f,white).apply { gravity = Gravity.CENTER })
                 column.contentDescription = java.text.SimpleDateFormat("d MMMM",java.util.Locale("ru")).format(date.time) + ": " + (data?.let { formatUsage(it.elapsed) } ?: "нет данных")
-                chart.addView(column,LinearLayout.LayoutParams(0,-2,1f))
+                chart.addView(column,if(statisticsPeriod > 7) LinearLayout.LayoutParams(dp(36),-2) else LinearLayout.LayoutParams(0,-2,1f))
             }
-            content.addView(chart,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(12) })
+            if (statisticsPeriod > 7) {
+                val scroller = android.widget.HorizontalScrollView(this).apply { addView(chart) }
+                content.addView(scroller,LinearLayout.LayoutParams(-1,-2))
+                scroller.post { scroller.scrollTo(((statisticsPeriod-1-statisticsDay)*dp(36)-scroller.width/2).coerceAtLeast(0),0) }
+            } else content.addView(chart,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin = dp(12) })
+            addLabel(content,"История зависит от срока хранения событий Android. Пустой день может означать отсутствие данных.",12f,muted)
             val usage = result.orEmpty()
             if (result == null) {
                 addLabel(content, "Android не вернул статистику. Проверь доступ и разблокировку устройства.", 13f, orange)
