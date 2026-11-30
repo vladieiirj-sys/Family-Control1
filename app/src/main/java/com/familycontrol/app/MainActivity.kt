@@ -1386,11 +1386,15 @@ class MainActivity : Activity() {
     private fun reconcileManagedLimits() {
         ManagedLimitRunner.reconcile(this)
         val policy = DevicePolicyBridge(this)
-        if (!policy.ready() && !policy.adminActive()) return
         val scheduler = getSystemService(JOB_SCHEDULER_SERVICE) as android.app.job.JobScheduler
-        if (scheduler.allPendingJobs.none { it.id == 4201 }) {
+        if ((!policy.ready() && !policy.adminActive()) || !aiPrefs.getBoolean("child_mode", false)) {
+            scheduler.cancel(4201)
+            scheduler.cancel(4202)
+            return
+        }
+        if (scheduler.allPendingJobs.none { it.id == 4201 && it.isPersisted }) {
             scheduler.schedule(android.app.job.JobInfo.Builder(4201,android.content.ComponentName(this,LimitCheckJob::class.java))
-                .setPeriodic(15*60*1000L).build())
+                .setPeriodic(15*60*1000L).setPersisted(true).build())
         }
     }
 
