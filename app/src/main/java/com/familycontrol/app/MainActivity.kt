@@ -1005,7 +1005,7 @@ class MainActivity : Activity() {
                                 val appState = buildString {
                                     append("Контекст Family Control (только чтение; данные текущего устройства): ")
                                     append("Дневной лимит: ")
-                                    append(if (limit > 0) "$"+"{limit} минут" else "не задан")
+                                    append(if (limit > 0) limit.toString() + " минут" else "не задан")
                                     append("; школьное расписание: ")
                                     append(if (aiPrefs.getBoolean("school_enabled", false)) "включено" else "выключено")
                                     if (usage != null) {
