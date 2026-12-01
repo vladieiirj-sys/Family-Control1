@@ -1048,12 +1048,17 @@ class MainActivity : Activity() {
                                 "user" to appState
                             } else null
                         ) + ("user" to question)
-                    val progress = android.app.ProgressDialog.show(this,"Family AI","Ожидаем ответ сервера…",true,false)
+                    val waiting = text("Family AI печатает…", 14f, muted)
+                    content.addView(waiting)
+                    send.isEnabled = false
+                    send.alpha = 0.5f
                     Thread {
                         val response = runCatching { OnlineAiClient.ask(endpoint,aiPrefs.getString("ai_gateway_token","").orEmpty(),pairs) }
                         runOnUiThread {
                             if (!isFinishing && !isDestroyed) {
-                                progress.dismiss()
+                                (waiting.parent as? android.view.ViewGroup)?.removeView(waiting)
+                                send.isEnabled = true
+                                send.alpha = 1f
                                 response.onSuccess { answer ->
                                     val entry = "Вы: " + question.replace("\n"," ") + "\n\nFamily AI: " + answer
                                     val updated = ((if(history.isBlank()) "" else history+"\n\n")+entry)
@@ -2055,7 +2060,7 @@ class MainActivity : Activity() {
         if (pkg.isBlank()) return
         val name = aiPrefs.getString("ai_unlock_request_name", pkg).orEmpty()
         android.app.AlertDialog.Builder(this).setTitle("Запрос на разблокировку")
-            .setMessage("$name\\n\\nРазрешить доступ на 15 минут? Требуется родительский PIN. Школьный режим и режим отдыха сохраняют приоритет.")
+            .setMessage("$name\n\nРазрешить доступ на 15 минут? Требуется родительский PIN. Школьный режим и режим отдыха сохраняют приоритет.")
             .setNegativeButton("Отклонить") { _, _ ->
                 aiPrefs.edit().remove("ai_unlock_request_pkg").remove("ai_unlock_request_name")
                     .remove("ai_unlock_request_at").apply()
