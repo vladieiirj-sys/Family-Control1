@@ -936,14 +936,55 @@ class MainActivity : Activity() {
                 content.addView(row,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(9) })
             }
         }
+        val composer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(6), dp(7), dp(6))
+            background = shape(cardLight, 24)
+        }
         val field = EditText(this).apply {
-            hint = "Задайте вопрос"
+            hint = "Сообщение Family AI..."
             setHintTextColor(muted)
             setTextColor(white)
+            textSize = 16f
+            minLines = 1
+            maxLines = 4
+            setSingleLine(false)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            background = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
             filters = arrayOf(android.text.InputFilter.LengthFilter(500))
         }
-        content.addView(field)
-        addCard(content, "Отправить сообщение", if(online) "Ответ онлайн-ИИ" else "Ответ локального помощника", "💬") {
+        composer.addView(field, LinearLayout.LayoutParams(0, -2, 1f))
+        val send = TextView(this).apply {
+            text = "➤"
+            textSize = 23f
+            setTextColor(bg)
+            gravity = Gravity.CENTER
+            contentDescription = "Отправить сообщение"
+            background = shape(blue, 22)
+            isClickable = true
+            isFocusable = true
+        }
+        composer.addView(send, LinearLayout.LayoutParams(dp(46), dp(46)))
+        content.addView(composer, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(12)
+            bottomMargin = dp(12)
+        })
+        if (!aiPrefs.getBoolean("child_mode", false)) {
+            val contextToggle = Switch(this).apply {
+                text = "Разрешить AI читать состояние приложения"
+                textSize = 13f
+                setTextColor(muted)
+                isChecked = aiPrefs.getBoolean("ai_online_app_context", false)
+                setOnCheckedChangeListener { _, checked ->
+                    aiPrefs.edit().putBoolean("ai_online_app_context", checked).apply()
+                }
+            }
+            content.addView(contextToggle)
+        }
+        send.setOnClickListener {
             val question = field.text.toString().trim()
             if (question.isNotEmpty()) {
                 if (online) {
@@ -954,7 +995,29 @@ class MainActivity : Activity() {
                                 item.startsWith("Family AI: ") -> "assistant" to item.removePrefix("Family AI: ")
                                 else -> null
                             }
-                        } + ("user" to question)
+                        } + listOfNotNull(
+                            if (aiPrefs.getBoolean("ai_online_app_context", false) &&
+                                !aiPrefs.getBoolean("child_mode", false)) {
+                                val limit = LimitRules.dailyMinutes(aiPrefs)
+                                val usage = if (aiPrefs.getBoolean("ai_allow_usage", true) && hasUsageAccess())
+                                    runCatching { ManagedLimitRunner.elapsedToday(this) }.getOrNull()
+                                else null
+                                val appState = buildString {
+                                    append("Контекст Family Control (только чтение; данные текущего устройства): ")
+                                    append("Дневной лимит: ")
+                                    append(if (limit > 0) "$"+"{limit} минут" else "не задан")
+                                    append("; школьное расписание: ")
+                                    append(if (aiPrefs.getBoolean("school_enabled", false)) "включено" else "выключено")
+                                    if (usage != null) {
+                                        append("; экранное время сегодня: ")
+                                        append(usage / 60000L)
+                                        append(" минут")
+                                    }
+                                    append(". У тебя нет доступа к управлению приложением или изменению настроек.")
+                                }
+                                "user" to appState
+                            } else null
+                        ) + ("user" to question)
                     val progress = android.app.ProgressDialog.show(this,"Family AI","Ожидаем ответ сервера…",true,false)
                     Thread {
                         val response = runCatching { OnlineAiClient.ask(endpoint,aiPrefs.getString("ai_gateway_token","").orEmpty(),pairs) }
