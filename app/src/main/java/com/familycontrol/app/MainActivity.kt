@@ -915,7 +915,9 @@ class MainActivity : Activity() {
         addLabel(content,if(online) "● Онлайн • защищённое HTTPS-соединение" else "○ Локальный режим • без отправки данных",13f,if(online) green else muted)
         if (!aiPrefs.getBoolean("child_mode",false)) addCard(content,"Настройки AI","Онлайн-сервер и приватность","⚙") { showOnlineAiSettings() }
         if (!aiPrefs.getBoolean("child_mode", false)) {
-            addCard(content, "Запросы на разблокировку", "Требуется PIN родителя", "🔐") { reviewAiAppUnlock() }
+            val pendingName = aiPrefs.getString("ai_unlock_request_name", "").orEmpty()
+            addCard(content, "Запросы на разблокировку",
+                if (pendingName.isNotBlank()) "Ожидает решения: $pendingName" else "Нет ожидающих запросов", "🔐") { reviewAiAppUnlock() }
             addCard(content, "Журнал Family AI", "История действий и отзыв временных разрешений", "◷") { showAiAudit() }
         }
         val history = aiPrefs.getString("chat_history","").orEmpty()
@@ -2179,6 +2181,8 @@ class MainActivity : Activity() {
         }
         val pending = aiPrefs.getInt("extra_request",0).takeIf { aiPrefs.getString("extra_request_day","") == LimitRules.dateKey(Calendar.getInstance()) } ?: 0
         if (pending > 0) addLabel(content,"Ожидает подтверждения: $pending мин",15f,blue)
+        val pendingApp = aiPrefs.getString("ai_unlock_request_name", "").orEmpty()
+        if (pendingApp.isNotBlank()) addLabel(content, "Запрос на разблокировку: $pendingApp — ожидает родителя", 14f, blue)
         addCard(content,"Запросить дополнительное время","Требуется подтверждение родителя","◷") {
             val durations = intArrayOf(5,15,30,60)
             android.app.AlertDialog.Builder(this).setTitle("Дополнительное время")
