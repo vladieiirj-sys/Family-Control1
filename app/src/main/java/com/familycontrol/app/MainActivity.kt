@@ -2035,12 +2035,12 @@ class MainActivity : Activity() {
     }
 
     private fun appendAiAudit(message: String) {
-        val safe = message.replace("\\n", " ").take(180)
+        val safe = message.replace("\n", " ").take(180)
         val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.ROOT)
             .format(java.util.Date())
         val old = aiPrefs.getString("ai_audit_log", "").orEmpty()
         aiPrefs.edit().putString("ai_audit_log",
-            (stamp + " — " + safe + "\\n" + old).take(10000)).apply()
+            (stamp + " — " + safe + "\n" + old).take(10000)).apply()
     }
 
     private fun showAiAudit() {
