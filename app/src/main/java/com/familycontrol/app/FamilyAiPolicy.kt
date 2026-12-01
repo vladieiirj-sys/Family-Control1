@@ -25,7 +25,8 @@ internal object FamilyAiPolicy {
     }
 
     fun execute(prefs: SharedPreferences, command: Command): String {
-        if (!prefs.getBoolean("ai_autonomous_controls_enabled", false)) return "Автоуправление Family AI выключено родителем."\n        if (prefs.getBoolean("child_mode", false)) return "Изменять настройки через AI можно только в родительском режиме."
+        if (!prefs.getBoolean("ai_autonomous_controls_enabled", false)) return "Автоуправление Family AI выключено родителем."
+        if (prefs.getBoolean("child_mode", false)) return "Изменять настройки через AI можно только в родительском режиме."
         val result = when (command) {
             is Command.TightenDailyLimit -> {
                 val current = LimitRules.dailyMinutes(prefs)
@@ -46,7 +47,7 @@ internal object FamilyAiPolicy {
                             val saved = prefs.edit().putInt("day_$day", newBase)
                                 .putString("ai_control_last", "Уменьшен дневной лимит: $current → $requested мин")
                                 .putLong("ai_control_last_at", System.currentTimeMillis()).commit()
-                            "Дневной лимит уменьшен до $requested минут."
+                            if (saved) "Дневной лимит уменьшен до $requested минут." else "Не удалось сохранить изменение лимита."
                         }
                     }
                 }
@@ -57,7 +58,7 @@ internal object FamilyAiPolicy {
                     val saved = prefs.edit().putBoolean("school_enabled", true)
                         .putString("ai_control_last", "Включено школьное расписание")
                         .putLong("ai_control_last_at", System.currentTimeMillis()).commit()
-                    "Школьное расписание включено."
+                    if (saved) "Школьное расписание включено." else "Не удалось сохранить школьное расписание."
                 }
             }
         }
