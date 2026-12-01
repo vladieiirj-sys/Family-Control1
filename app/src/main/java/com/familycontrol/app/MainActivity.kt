@@ -1005,6 +1005,39 @@ class MainActivity : Activity() {
             val lastChange = aiPrefs.getString("ai_control_last", "").orEmpty()
             if (lastChange.isNotBlank()) addLabel(content, "Последнее изменение AI: $lastChange", 12f, muted)
         }
+        if (!aiPrefs.getBoolean("child_mode", false)) {
+            addCard(content, "AI: включить школьное расписание",
+                "Только при разрешённом автоуправлении", "◷") {
+                val answer = FamilyAiPolicy.execute(aiPrefs, FamilyAiPolicy.Command.EnableSchoolSchedule)
+                if (answer == "Школьное расписание включено.") {
+                    appendAiAudit(answer)
+                    reconcileManagedLimits()
+                }
+                android.app.AlertDialog.Builder(this).setTitle("Family AI")
+                    .setMessage(answer).setPositiveButton("Понятно", null).show()
+            }
+            addCard(content, "AI: уменьшить дневной лимит",
+                "Выбрать новое значение без увеличения", "◷") {
+                val current = LimitRules.dailyMinutes(aiPrefs)
+                val options = listOf(15, 30, 45, 60, 90, 120)
+                    .filter { FamilyAiPolicy.mayTighten(current, it) }
+                if (options.isEmpty()) {
+                    Toast.makeText(this, "Нет доступных значений для уменьшения", Toast.LENGTH_LONG).show()
+                } else {
+                    android.app.AlertDialog.Builder(this).setTitle("Уменьшить дневной лимит")
+                        .setItems(options.map { "$it минут" }.toTypedArray()) { _, index ->
+                            val answer = FamilyAiPolicy.execute(aiPrefs,
+                                FamilyAiPolicy.Command.TightenDailyLimit(options[index]))
+                            if (answer.startsWith("Дневной лимит уменьшен")) {
+                                appendAiAudit(answer)
+                                reconcileManagedLimits()
+                            }
+                            android.app.AlertDialog.Builder(this).setTitle("Family AI")
+                                .setMessage(answer).setPositiveButton("Понятно", null).show()
+                        }.setNegativeButton("Отмена", null).show()
+                }
+            }
+        }
         send.setOnClickListener {
             val question = field.text.toString().trim()
             val command = FamilyAiPolicy.parse(question)
