@@ -984,8 +984,35 @@ class MainActivity : Activity() {
             }
             content.addView(contextToggle)
         }
+        if (!aiPrefs.getBoolean("child_mode", false)) {
+            val controlSwitch = Switch(this).apply {
+                text = "Разрешить AI безопасно ужесточать настройки"
+                textSize = 13f
+                setTextColor(muted)
+                isChecked = aiPrefs.getBoolean("ai_autonomous_controls_enabled", false)
+                setOnCheckedChangeListener { _, checked ->
+                    aiPrefs.edit().putBoolean("ai_autonomous_controls_enabled", checked).apply()
+                }
+            }
+            content.addView(controlSwitch)
+            addLabel(content, "AI не увеличивает лимиты (0 мин), не снимает блокировки и не отключает защиту. Команды: «уменьши дневной лимит до 60 минут», «включи школьный режим».", 12f, muted)
+            val lastChange = aiPrefs.getString("ai_control_last", "").orEmpty()
+            if (lastChange.isNotBlank()) addLabel(content, "Последнее изменение AI: $lastChange", 12f, muted)
+        }
         send.setOnClickListener {
             val question = field.text.toString().trim()
+            val command = FamilyAiPolicy.parse(question)
+            if (command != null) {
+                val answer = FamilyAiPolicy.execute(aiPrefs, command)
+                if (answer.startsWith("Дневной лимит уменьшен") || answer == "Школьное расписание включено.") {
+                    reconcileManagedLimits()
+                }
+                val entry = "Вы: " + question.replace("\\n", " ") + "\\n\\nFamily AI: " + answer
+                val updated = (if (history.isBlank()) entry else history + "\\n\\n" + entry).takeLast(12000)
+                aiPrefs.edit().putString("chat_history", updated).apply()
+                showAiChat()
+                return@setOnClickListener
+            }
             if (question.isNotEmpty()) {
                 if (online) {
                     val pairs = history.split("\n\n").filter { it.isNotBlank() }.takeLast(20)
