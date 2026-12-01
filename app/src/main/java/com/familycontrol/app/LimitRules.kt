@@ -80,14 +80,16 @@ object LimitRules {
     internal fun extraTimeActive(prefs: SharedPreferences, now: Calendar): Boolean =
         now.timeInMillis < prefs.getLong("extra_until", 0L)
 
+    internal fun parentUnlockActive(until: Long, now: Long): Boolean =
+        until > now && until - now <= 15 * 60_000L
+
     internal fun restriction(
         prefs: SharedPreferences, pkg: String, appLimitReached: Boolean, exempt: Boolean,
         now: Calendar = Calendar.getInstance()
     ): Reason? {
         if (exempt || !prefs.getBoolean("child_mode", false)) return null
         val parentApprovedUntil = prefs.getLong("ai_unlock_until_$pkg", 0L)
-        val temporaryParentUnlock = parentApprovedUntil > now.timeInMillis &&
-            parentApprovedUntil - now.timeInMillis <= 15 * 60_000L
+        val temporaryParentUnlock = parentUnlockActive(parentApprovedUntil, now.timeInMillis)
         if (prefs.getString("app_mode_$pkg", "unlimited") == "blocked" && !temporaryParentUnlock) return Reason.APP_BLOCKED
         if (resting(prefs, now)) return Reason.REST
         if (schoolActive(prefs, now) && !prefs.getBoolean("school_allow_$pkg", false)) return Reason.SCHOOL
