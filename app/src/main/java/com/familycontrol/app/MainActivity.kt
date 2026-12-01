@@ -914,6 +914,9 @@ class MainActivity : Activity() {
         val online = endpoint.isNotBlank() && aiPrefs.getBoolean("ai_online_enabled",false)
         addLabel(content,if(online) "● Онлайн • защищённое HTTPS-соединение" else "○ Локальный режим • без отправки данных",13f,if(online) green else muted)
         if (!aiPrefs.getBoolean("child_mode",false)) addCard(content,"Настройки AI","Онлайн-сервер и приватность","⚙") { showOnlineAiSettings() }
+        if (!aiPrefs.getBoolean("child_mode", false)) {
+            addCard(content, "Запросы на разблокировку", "Требуется PIN родителя", "🔐") { reviewAiAppUnlock() }
+        }
         val history = aiPrefs.getString("chat_history","").orEmpty()
         if(history.isBlank()) {
             addLabel(content,"Привет! Спросите меня об экранном времени, расписании или семейных правилах.",16f,muted)
@@ -2024,6 +2027,87 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun requestAiAppUnlock() {
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val blocked = packageManager.queryIntentActivities(launcher, 0)
+            .distinctBy { it.activityInfo.packageName }
+            .filter { aiPrefs.getString("app_mode_" + it.activityInfo.packageName, "unlimited") == "blocked" }
+            .sortedBy { it.loadLabel(packageManager).toString() }
+        if (blocked.isEmpty()) {
+            Toast.makeText(this, "Нет приложений с ручной блокировкой", Toast.LENGTH_LONG).show()
+            return
+        }
+        android.app.AlertDialog.Builder(this).setTitle("Запросить разблокировку")
+            .setItems(blocked.map { it.loadLabel(packageManager).toString() }.toTypedArray()) { _, index ->
+                val app = blocked[index]
+                val pkg = app.activityInfo.packageName
+                aiPrefs.edit().putString("ai_unlock_request_pkg", pkg)
+                    .putString("ai_unlock_request_name", app.loadLabel(packageManager).toString())
+                    .putLong("ai_unlock_request_at", System.currentTimeMillis()).apply()
+                Toast.makeText(this, "Запрос сохранён. Ожидается родитель.", Toast.LENGTH_LONG).show()
+                if (aiPrefs.getBoolean("child_mode", false)) showChildMode() else showAiChat()
+            }.setNegativeButton("Отмена", null).show()
+    }
+
+    private fun reviewAiAppUnlock() {
+        if (aiPrefs.getBoolean("child_mode", false)) return
+        val pkg = aiPrefs.getString("ai_unlock_request_pkg", "").orEmpty()
+        if (pkg.isBlank()) return
+        val name = aiPrefs.getString("ai_unlock_request_name", pkg).orEmpty()
+        android.app.AlertDialog.Builder(this).setTitle("Запрос на разблокировку")
+            .setMessage("$name\\n\\nРазрешить доступ на 15 минут? Требуется родительский PIN. Школьный режим и режим отдыха сохраняют приоритет.")
+            .setNegativeButton("Отклонить") { _, _ ->
+                aiPrefs.edit().remove("ai_unlock_request_pkg").remove("ai_unlock_request_name")
+                    .remove("ai_unlock_request_at").apply()
+                showAiChat()
+            }
+            .setPositiveButton("Проверить PIN") { _, _ ->
+                if (System.currentTimeMillis() < aiPrefs.getLong("pin_retry_after", 0L)) {
+                    Toast.makeText(this, "PIN временно заблокирован", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                val input = EditText(this).apply {
+                    hint = "Родительский PIN"
+                    inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                }
+                android.app.AlertDialog.Builder(this).setTitle("Подтверждение родителя")
+                    .setView(input).setNegativeButton("Отмена", null)
+                    .setPositiveButton("Разрешить 15 минут") { _, _ ->
+                        val valid = runCatching {
+                            val salt = android.util.Base64.decode(aiPrefs.getString("parent_salt", ""), 2)
+                            val expected = aiPrefs.getString("parent_hash", "").orEmpty()
+                            expected.isNotBlank() && java.security.MessageDigest.isEqual(
+                                pinHash(input.text.toString(), salt).toByteArray(), expected.toByteArray())
+                        }.getOrDefault(false)
+                        if (!valid) {
+                            val failures = aiPrefs.getInt("pin_failures", 0) + 1
+                            val edit = aiPrefs.edit().putInt("pin_failures", failures)
+                            if (failures >= 5) edit.putInt("pin_failures", 0)
+                                .putLong("pin_retry_after", System.currentTimeMillis() + 60000L)
+                            edit.apply()
+                            Toast.makeText(this, "Неверный PIN", Toast.LENGTH_LONG).show()
+                            return@setPositiveButton
+                        }
+                        if (pkg != aiPrefs.getString("ai_unlock_request_pkg", "") ||
+                            aiPrefs.getString("app_mode_" + pkg, "unlimited") != "blocked") {
+                            Toast.makeText(this, "Запрос устарел", Toast.LENGTH_LONG).show()
+                            return@setPositiveButton
+                        }
+                        val ok = aiPrefs.edit()
+                            .putLong("ai_unlock_until_" + pkg, System.currentTimeMillis() + 15 * 60000L)
+                            .putString("ai_control_last", "Родитель одобрил 15 минут: $name")
+                            .putLong("ai_control_last_at", System.currentTimeMillis())
+                            .remove("ai_unlock_request_pkg").remove("ai_unlock_request_name")
+                            .remove("ai_unlock_request_at").remove("pin_failures").remove("pin_retry_after").commit()
+                        if (ok) {
+                            reconcileManagedLimits()
+                            Toast.makeText(this, "Разблокировка одобрена на 15 минут", Toast.LENGTH_LONG).show()
+                        }
+                        showAiChat()
+                    }.show()
+            }.show()
+    }
+
     private fun showChildMode() {
         content.removeAllViews()
         addLabel(content,"Детский режим",28f,white,true)
@@ -2054,6 +2138,7 @@ class MainActivity : Activity() {
         }
         val extra = aiPrefs.getLong("extra_until",0L)-System.currentTimeMillis()
         if(extra>0) addLabel(content,"Дополнительное время: "+formatUsage(extra),18f,green,true)
+        addCard(content,"Запросить разблокировку приложения","Только с одобрения родителя","🔓") { requestAiAppUnlock() }
         addCard(content,"Родительский режим","Вход по PIN","◇") { unlockParentMode() }
     }
 
