@@ -1007,8 +1007,8 @@ class MainActivity : Activity() {
                 if (answer.startsWith("Дневной лимит уменьшен") || answer == "Школьное расписание включено.") {
                     reconcileManagedLimits()
                 }
-                val entry = "Вы: " + question.replace("\\n", " ") + "\\n\\nFamily AI: " + answer
-                val updated = (if (history.isBlank()) entry else history + "\\n\\n" + entry).takeLast(12000)
+                val entry = "Вы: " + question.replace("\n", " ") + "\n\nFamily AI: " + answer
+                val updated = (if (history.isBlank()) entry else history + "\n\n" + entry).takeLast(12000)
                 aiPrefs.edit().putString("chat_history", updated).apply()
                 showAiChat()
                 return@setOnClickListener
