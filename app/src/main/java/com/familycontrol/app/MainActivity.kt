@@ -2052,11 +2052,9 @@ class MainActivity : Activity() {
             .setMessage(entries.ifBlank { "Пока нет записей." })
             .setNegativeButton("Закрыть", null)
             .setNeutralButton("Отменить временные разрешения") { _, _ ->
-                val packages = packageManager.queryIntentActivities(
-                    Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-                    .map { it.activityInfo.packageName }.distinct()
                 val editor = aiPrefs.edit()
-                packages.forEach { editor.remove("ai_unlock_until_" + it) }
+                aiPrefs.all.keys.filter { it.startsWith("ai_unlock_until_") }
+                    .forEach { editor.remove(it) }
                 if (editor.commit()) {
                     appendAiAudit("Родитель отозвал временные разрешения")
                     reconcileManagedLimits()
