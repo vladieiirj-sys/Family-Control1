@@ -2046,6 +2046,11 @@ class MainActivity : Activity() {
             .setItems(blocked.map { it.loadLabel(packageManager).toString() }.toTypedArray()) { _, index ->
                 val app = blocked[index]
                 val pkg = app.activityInfo.packageName
+                val previous = aiPrefs.getLong("ai_unlock_request_at", 0L)
+                if (System.currentTimeMillis() - previous in 0 until 60_000L) {
+                    Toast.makeText(this, "Подождите минуту перед новым запросом", Toast.LENGTH_LONG).show()
+                    return@setItems
+                }
                 aiPrefs.edit().putString("ai_unlock_request_pkg", pkg)
                     .putString("ai_unlock_request_name", app.loadLabel(packageManager).toString())
                     .putLong("ai_unlock_request_at", System.currentTimeMillis()).apply()
@@ -2058,6 +2063,13 @@ class MainActivity : Activity() {
         if (aiPrefs.getBoolean("child_mode", false)) return
         val pkg = aiPrefs.getString("ai_unlock_request_pkg", "").orEmpty()
         if (pkg.isBlank()) return
+        val requestedAt = aiPrefs.getLong("ai_unlock_request_at", 0L)
+        if (requestedAt <= 0L || System.currentTimeMillis() - requestedAt !in 0..86_400_000L) {
+            aiPrefs.edit().remove("ai_unlock_request_pkg").remove("ai_unlock_request_name")
+                .remove("ai_unlock_request_at").apply()
+            Toast.makeText(this, "Срок запроса истёк", Toast.LENGTH_LONG).show()
+            return
+        }
         val name = aiPrefs.getString("ai_unlock_request_name", pkg).orEmpty()
         android.app.AlertDialog.Builder(this).setTitle("Запрос на разблокировку")
             .setMessage("$name\n\nРазрешить доступ на 15 минут? Требуется родительский PIN. Школьный режим и режим отдыха сохраняют приоритет.")
