@@ -1038,7 +1038,7 @@ class MainActivity : Activity() {
                             }
                         }
                     }.start()
-                    return@addCard
+                    return@setOnClickListener
                 }
                 val normalized = question.lowercase(java.util.Locale.ROOT).trim().trimEnd('?', '.', '!')
                 val previous = aiPrefs.getString("ai_last_topic","").orEmpty()
