@@ -24,7 +24,10 @@ internal object FamilyAiPolicy {
         return null
     }
 
-    internal fun mayTighten(current: Int, requested: Int): Boolean =\n        current > 0 && requested >= 15 && requested < current\n\n    fun execute(prefs: SharedPreferences, command: Command): String {
+    internal fun mayTighten(current: Int, requested: Int): Boolean = 
+        current > 0 && requested >= 15 && requested < current
+
+    fun execute(prefs: SharedPreferences, command: Command): String {
         if (!prefs.getBoolean("ai_autonomous_controls_enabled", false)) return "Автоуправление Family AI выключено родителем."
         if (prefs.getBoolean("child_mode", false)) return "Изменять настройки через AI можно только в родительском режиме."
         val result = when (command) {
