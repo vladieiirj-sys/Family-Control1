@@ -916,6 +916,7 @@ class MainActivity : Activity() {
         if (!aiPrefs.getBoolean("child_mode",false)) addCard(content,"Настройки AI","Онлайн-сервер и приватность","⚙") { showOnlineAiSettings() }
         if (!aiPrefs.getBoolean("child_mode", false)) {
             addCard(content, "Запросы на разблокировку", "Требуется PIN родителя", "🔐") { reviewAiAppUnlock() }
+            addCard(content, "Журнал Family AI", "История действий и отзыв временных разрешений", "◷") { showAiAudit() }
         }
         val history = aiPrefs.getString("chat_history","").orEmpty()
         if(history.isBlank()) {
@@ -1008,6 +1009,7 @@ class MainActivity : Activity() {
             if (command != null) {
                 val answer = FamilyAiPolicy.execute(aiPrefs, command)
                 if (answer.startsWith("Дневной лимит уменьшен") || answer == "Школьное расписание включено.") {
+                    appendAiAudit(answer)
                     reconcileManagedLimits()
                 }
                 val entry = "Вы: " + question.replace("\n", " ") + "\n\nFamily AI: " + answer
@@ -2032,6 +2034,35 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun appendAiAudit(message: String) {
+        val safe = message.replace("\\n", " ").take(180)
+        val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.ROOT)
+            .format(java.util.Date())
+        val old = aiPrefs.getString("ai_audit_log", "").orEmpty()
+        aiPrefs.edit().putString("ai_audit_log",
+            (stamp + " — " + safe + "\\n" + old).take(10000)).apply()
+    }
+
+    private fun showAiAudit() {
+        if (aiPrefs.getBoolean("child_mode", false)) return
+        val entries = aiPrefs.getString("ai_audit_log", "").orEmpty()
+        android.app.AlertDialog.Builder(this).setTitle("Журнал Family AI")
+            .setMessage(entries.ifBlank { "Пока нет записей." })
+            .setNegativeButton("Закрыть", null)
+            .setNeutralButton("Отменить временные разрешения") { _, _ ->
+                val packages = packageManager.queryIntentActivities(
+                    Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+                    .map { it.activityInfo.packageName }.distinct()
+                val editor = aiPrefs.edit()
+                packages.forEach { editor.remove("ai_unlock_until_" + it) }
+                if (editor.commit()) {
+                    appendAiAudit("Родитель отозвал временные разрешения")
+                    reconcileManagedLimits()
+                }
+                showAiChat()
+            }.show()
+    }
+
     private fun requestAiAppUnlock() {
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val blocked = packageManager.queryIntentActivities(launcher, 0)
@@ -2054,6 +2085,7 @@ class MainActivity : Activity() {
                 aiPrefs.edit().putString("ai_unlock_request_pkg", pkg)
                     .putString("ai_unlock_request_name", app.loadLabel(packageManager).toString())
                     .putLong("ai_unlock_request_at", System.currentTimeMillis()).apply()
+                appendAiAudit("Запрос разблокировки: " + app.loadLabel(packageManager).toString())
                 Toast.makeText(this, "Запрос сохранён. Ожидается родитель.", Toast.LENGTH_LONG).show()
                 if (aiPrefs.getBoolean("child_mode", false)) showChildMode() else showAiChat()
             }.setNegativeButton("Отмена", null).show()
@@ -2076,6 +2108,7 @@ class MainActivity : Activity() {
             .setNegativeButton("Отклонить") { _, _ ->
                 aiPrefs.edit().remove("ai_unlock_request_pkg").remove("ai_unlock_request_name")
                     .remove("ai_unlock_request_at").apply()
+                appendAiAudit("Родитель отклонил запрос: $name")
                 showAiChat()
             }
             .setPositiveButton("Проверить PIN") { _, _ ->
@@ -2117,6 +2150,7 @@ class MainActivity : Activity() {
                             .remove("ai_unlock_request_pkg").remove("ai_unlock_request_name")
                             .remove("ai_unlock_request_at").remove("pin_failures").remove("pin_retry_after").commit()
                         if (ok) {
+                            appendAiAudit("Родитель одобрил 15 минут: $name")
                             reconcileManagedLimits()
                             Toast.makeText(this, "Разблокировка одобрена на 15 минут", Toast.LENGTH_LONG).show()
                         }
