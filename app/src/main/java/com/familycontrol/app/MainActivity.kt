@@ -2096,7 +2096,10 @@ class MainActivity : Activity() {
     private fun reviewAiAppUnlock() {
         if (aiPrefs.getBoolean("child_mode", false)) return
         val pkg = aiPrefs.getString("ai_unlock_request_pkg", "").orEmpty()
-        if (pkg.isBlank()) return
+        if (pkg.isBlank()) {
+            Toast.makeText(this, "Нет запросов на разблокировку", Toast.LENGTH_SHORT).show()
+            return
+        }
         val requestedAt = aiPrefs.getLong("ai_unlock_request_at", 0L)
         if (requestedAt <= 0L || System.currentTimeMillis() - requestedAt !in 0..86_400_000L) {
             aiPrefs.edit().remove("ai_unlock_request_pkg").remove("ai_unlock_request_name")
@@ -2140,7 +2143,9 @@ class MainActivity : Activity() {
                             Toast.makeText(this, "Неверный PIN", Toast.LENGTH_LONG).show()
                             return@setPositiveButton
                         }
-                        if (pkg != aiPrefs.getString("ai_unlock_request_pkg", "") ||
+                        val requestAge = System.currentTimeMillis() - aiPrefs.getLong("ai_unlock_request_at", 0L)
+                        if (requestAge !in 0..86_400_000L ||
+                            pkg != aiPrefs.getString("ai_unlock_request_pkg", "") ||
                             aiPrefs.getString("app_mode_" + pkg, "unlimited") != "blocked") {
                             Toast.makeText(this, "Запрос устарел", Toast.LENGTH_LONG).show()
                             return@setPositiveButton
