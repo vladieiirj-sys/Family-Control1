@@ -19,13 +19,13 @@ internal object FamilyAiPolicy {
     fun parse(text: String): Command? {
         val normalized = text.lowercase(java.util.Locale.ROOT).trim()
         val limit = Regex("""(?:уменьши|сократи|снизь|ужесточи)\s+(?:мне\s+)?(?:дневной\s+)?лимит\s+(?:до\s+)?(\d{1,4})\s*(?:минут|мин|минута|минуты)?""").find(normalized)
-        if (limit != null) return Command.TightenDailyLimit(limit.groupValues[1].toInt())
+        if (limit != null) return limit.groupValues[1].toIntOrNull()?.let { Command.TightenDailyLimit(it) }
         if (normalized in setOf("включи школьный режим", "включи школьное расписание")) return Command.EnableSchoolSchedule
         return null
     }
 
     fun execute(prefs: SharedPreferences, command: Command): String {
-        if (!prefs.getBoolean("ai_autonomous_controls_enabled", false)) return "Автоуправление Family AI выключено родителем."
+        if (!prefs.getBoolean("ai_autonomous_controls_enabled", false)) return "Автоуправление Family AI выключено родителем."\n        if (prefs.getBoolean("child_mode", false)) return "Изменять настройки через AI можно только в родительском режиме."
         val result = when (command) {
             is Command.TightenDailyLimit -> {
                 val current = LimitRules.dailyMinutes(prefs)
@@ -43,7 +43,7 @@ internal object FamilyAiPolicy {
                         val newBase = requested - extra
                         if (newBase < 15) "Изменение отклонено: уже выданное родителем дополнительное время не изменяется."
                         else {
-                            prefs.edit().putInt("day_$day", newBase)
+                            val saved = prefs.edit().putInt("day_$day", newBase)
                                 .putString("ai_control_last", "Уменьшен дневной лимит: $current → $requested мин")
                                 .putLong("ai_control_last_at", System.currentTimeMillis()).commit()
                             "Дневной лимит уменьшен до $requested минут."
@@ -54,7 +54,7 @@ internal object FamilyAiPolicy {
             Command.EnableSchoolSchedule -> {
                 if (prefs.getBoolean("school_enabled", false)) "Школьное расписание уже включено."
                 else {
-                    prefs.edit().putBoolean("school_enabled", true)
+                    val saved = prefs.edit().putBoolean("school_enabled", true)
                         .putString("ai_control_last", "Включено школьное расписание")
                         .putLong("ai_control_last_at", System.currentTimeMillis()).commit()
                     "Школьное расписание включено."
