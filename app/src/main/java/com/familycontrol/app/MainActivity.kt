@@ -1057,8 +1057,6 @@ class MainActivity : Activity() {
                 if (online) {
                     val appContext = if (aiPrefs.getBoolean("ai_online_app_context", false) &&
                         !aiPrefs.getBoolean("child_mode", false)) {
-                            if (aiPrefs.getBoolean("ai_online_app_context", false) &&
-                                !aiPrefs.getBoolean("child_mode", false)) {
                                 val limit = LimitRules.dailyMinutes(aiPrefs)
                                 val usage = if (aiPrefs.getBoolean("ai_allow_usage", true) && hasUsageAccess())
                                     runCatching { ManagedLimitRunner.elapsedToday(this) }.getOrNull()
