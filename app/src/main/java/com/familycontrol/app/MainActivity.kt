@@ -1055,7 +1055,8 @@ class MainActivity : Activity() {
             }
             if (question.isNotEmpty()) {
                 if (online) {
-                    val pairs = FamilyAiChatHistory.turns(history) + listOfNotNull(
+                    val appContext = if (aiPrefs.getBoolean("ai_online_app_context", false) &&
+                        !aiPrefs.getBoolean("child_mode", false)) {
                             if (aiPrefs.getBoolean("ai_online_app_context", false) &&
                                 !aiPrefs.getBoolean("child_mode", false)) {
                                 val limit = LimitRules.dailyMinutes(aiPrefs)
@@ -1075,9 +1076,9 @@ class MainActivity : Activity() {
                                     }
                                     append(". Изменения разрешены только локальным контроллером FamilyAiPolicy в родительском режиме при включённом разрешении. Самостоятельное увеличение лимита: 0 минут. Разблокировка приложений без одобрения родителя запрещена.")
                                 }
-                                "user" to appState
+                                appState
                             } else null
-                        ) + ("user" to question)
+                    val pairs = FamilyAiChatHistory.requestTurns(history, question, appContext)
                     val waiting = text("Family AI печатает…", 14f, muted)
                     content.addView(waiting)
                     send.isEnabled = false
