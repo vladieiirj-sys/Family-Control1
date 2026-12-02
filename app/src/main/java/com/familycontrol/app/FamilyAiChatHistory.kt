@@ -16,6 +16,15 @@ internal object FamilyAiChatHistory {
             turn.takeIf { it.second.isNotBlank() }
         }.takeLast(maxTurns.coerceIn(1, 10))
 
+    /** A single request must fit the gateway's 12-message limit, including context and question. */
+    fun requestTurns(history: String, question: String, context: String?): List<Pair<String, String>> {
+        val budget = if (context.isNullOrBlank()) 11 else 10
+        val past = turns(history, budget).map { (role, body) -> role to body.take(2000) }
+        val state = context?.takeIf { it.isNotBlank() }?.let { listOf("user" to it.take(2000)) }
+            ?: emptyList()
+        return past + state + ("user" to question.take(2000))
+    }
+
     fun append(history: String, question: String, answer: String): String {
         val user = question.replace("\n", " ").replace("\r", " ").take(500)
         val assistant = answer.replace("\r", " ").replace(SEPARATOR, "\n").take(6000)
