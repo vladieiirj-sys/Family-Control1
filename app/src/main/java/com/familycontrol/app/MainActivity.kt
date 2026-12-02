@@ -1048,21 +1048,14 @@ class MainActivity : Activity() {
                     reconcileManagedLimits()
                 }
                 val entry = "Вы: " + question.replace("\n", " ") + "\n\nFamily AI: " + answer
-                val updated = (if (history.isBlank()) entry else history + "\n\n" + entry).takeLast(12000)
+                val updated = FamilyAiChatHistory.append(history, question, answer)
                 aiPrefs.edit().putString("chat_history", updated).apply()
                 showAiChat()
                 return@setOnClickListener
             }
             if (question.isNotEmpty()) {
                 if (online) {
-                    val pairs = history.split("\n\n").filter { it.isNotBlank() }.takeLast(20)
-                        .mapNotNull { item ->
-                            when {
-                                item.startsWith("Вы: ") -> "user" to item.removePrefix("Вы: ")
-                                item.startsWith("Family AI: ") -> "assistant" to item.removePrefix("Family AI: ")
-                                else -> null
-                            }
-                        } + listOfNotNull(
+                    val pairs = FamilyAiChatHistory.turns(history) + listOfNotNull(
                             if (aiPrefs.getBoolean("ai_online_app_context", false) &&
                                 !aiPrefs.getBoolean("child_mode", false)) {
                                 val limit = LimitRules.dailyMinutes(aiPrefs)
@@ -1098,8 +1091,7 @@ class MainActivity : Activity() {
                                 send.alpha = 1f
                                 response.onSuccess { answer ->
                                     val entry = "Вы: " + question.replace("\n"," ") + "\n\nFamily AI: " + answer
-                                    val updated = ((if(history.isBlank()) "" else history+"\n\n")+entry)
-                                        .split("\n\n").takeLast(40).joinToString("\n\n").takeLast(12000)
+                                    val updated = FamilyAiChatHistory.append(history, question, answer)
                                     aiPrefs.edit().putString("chat_history",updated).apply()
                                     showAiChat()
                                 }.onFailure { error ->
