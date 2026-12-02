@@ -30,4 +30,20 @@ class FamilyAiChatHistoryTest {
         assertTrue(FamilyAiChatHistory.turns(history).size <= 10)
         assertEquals("assistant", FamilyAiChatHistory.turns(history).last().first)
     }
+    @Test fun onlineRequestFitsGatewayLimitWithContext() {
+        var history = ""
+        repeat(30) { history = FamilyAiChatHistory.append(history, "вопрос $it", "ответ $it") }
+        val request = FamilyAiChatHistory.requestTurns(history, "новый вопрос", "состояние устройства")
+        assertTrue(request.size <= 12)
+        assertEquals("user" to "новый вопрос", request.last())
+        assertEquals("user" to "состояние устройства", request[request.size - 2])
+    }
+
+    @Test fun onlineRequestFitsWithoutContext() {
+        var history = ""
+        repeat(30) { history = FamilyAiChatHistory.append(history, "вопрос $it", "ответ $it") }
+        val request = FamilyAiChatHistory.requestTurns(history, "новый вопрос", null)
+        assertTrue(request.size <= 12)
+        assertEquals("user" to "новый вопрос", request.last())
+    }
 }
